@@ -1,0 +1,1 @@
+{ "approvedTotalUsd": 0, "pilotCapUsd": 0, "note": "No spend approved. Set approvedTotalUsd and pilotCapUsd only after explicit approval. Spend is also tracked in ledger.jsonl." }
