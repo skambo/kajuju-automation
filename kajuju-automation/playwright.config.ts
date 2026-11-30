@@ -53,6 +53,8 @@ export default defineConfig({
       name: 'integration',
       testDir: './tests/integration',
       testMatch: '**/*.spec.ts',
+      // Drafts written by the accelerator are only run by its verification gate, never by the normal suite.
+      testIgnore: ['**/generated/**', '**/_gate_run/**'],
     },
   ],
 });
