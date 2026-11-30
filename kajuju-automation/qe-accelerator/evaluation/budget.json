@@ -1,1 +1,1 @@
-{ "approvedTotalUsd": 0, "pilotCapUsd": 0, "note": "No spend approved. Set approvedTotalUsd and pilotCapUsd only after explicit approval. Spend is also tracked in ledger.jsonl." }
+{ "approvedTotalUsd": 5, "pilotCapUsd": 5, "unit": "API-equivalent USD as reported by the CLI (not additional account charges)", "note": "Approved 2026-11-30 for the pilot only. The proposed 25 USD total is NOT approved. Spend is tracked in ledger.jsonl." }
