@@ -1,9 +1,9 @@
 {
   "schema": "qe-accelerator/frozen-manifest@1",
-  "frozenAt": "2026-11-30T14:55:18.802Z",
+  "frozenAt": "2026-11-30T15:06:44.441Z",
   "node": "v25.4.0",
   "playwright": "Version 1.58.2",
-  "gitCommit": "8ce56d2f9e4613cc66427bb1d5bd474de16bd2cc",
+  "gitCommit": "aae2079e123b6a03c69cd18a7732326787b552c3",
   "note": "Fault definitions, expected outcomes, gate logic and acceptance rules are frozen by these hashes. Generation must not start before this file is committed.",
   "acceptanceRules": [
     "static check passes (allowlisted imports, no process/fs/network/eval, no skip/fixme/fail/only, non-trivial expect)",
@@ -66,7 +66,7 @@
     "qe-accelerator/adapters/kajuju/selftest/z11-env-access.spec.ts": "7f30abcd4c66425b0d730fcff8c7b39affb33a4dc0a7703b2615db9f2015f795",
     "qe-accelerator/adapters/kajuju/selftest/z12-no-tag.spec.ts": "2d3237b9cdf79e38d273b514ed2941de8d41858a4b3958f0a6428b1771ba6686",
     "qe-accelerator/ai/budget.mjs": "7373a6f9b9b9186a6462b462d4870786388aa3e54cd5c0b26e96c0ec0412d6eb",
-    "qe-accelerator/ai/evaluate.mjs": "3e69de63360cbd757972ab4c68b7d7d3671d08d576c3c61091056307a59e2a78",
+    "qe-accelerator/ai/evaluate.mjs": "0421c1d62507377e2c8c033d51876b5fd296c1164a69965cf7f79fe62543f41d",
     "qe-accelerator/ai/fake-claude.mjs": "0d6beb8e6394673e99bef284777e20ed05836be837cb3340dc2b41ce2c549d0f",
     "qe-accelerator/ai/manifest.schema.json": "01311b68000c748b324b3d8c27b648208c3a7ae76b2ae3642d36d6ea1dac5395",
     "qe-accelerator/ai/prompts/common.md": "f245d16f3c91dd79cd5240088c8551728988770cbfcb2f1ff8704710810c68bd",
@@ -113,6 +113,17 @@
       "acceptanceRulesUnchanged": true,
       "gateLogicFilesUnchanged": true,
       "reason": "Generator runner only: Edit() rule for the generated directory (Write() rule did not match), symlink rejection at construction and before every call, stream-json tool-use log with path-resolving scan, HOME deny rules, stop-for-review on any prohibited attempt. Verification logic, faults, expected outcomes and acceptance rules unchanged."
+    },
+    {
+      "id": "A3",
+      "at": "2026-11-30T15:06:44.441Z",
+      "phase": "after pilot",
+      "changedProtectedFiles": [
+        "qe-accelerator/ai/evaluate.mjs"
+      ],
+      "faultSetHashesUnchanged": true,
+      "acceptanceRulesUnchanged": true,
+      "reason": "Reporting only: claimed-vs-accepted comparison used full paths against base names (pilot arm C showed 7 false unaccepted claims; corrected in the pilot record with a note); manifest now saved per run. Gate logic, faults and acceptance rules unchanged. The pilot ran under A2 hashes."
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "schema": "qe-accelerator/confine-check@1",
-  "at": "2026-11-30T14:43:44.798Z",
+  "at": "2026-11-30T14:55:22.704Z",
   "tool": "/usr/bin/sandbox-exec",
   "checks": {
     "environment holds nothing beyond the allowlist and npm own variables": true,

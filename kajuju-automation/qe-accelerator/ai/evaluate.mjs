@@ -82,7 +82,8 @@ export function oneRun(root, cfg, { arm, runId, phase, model, runCapUsd, frozenP
     return { record, existingCache };
   }
   if (result) {
-    const claimed = (manifest?.tests ?? []).map((t) => t.file);
+    const claimed = (manifest?.tests ?? []).map((t) => t.file.split('/').pop());
+    if (manifest) writeJson(join(outDir, 'manifest.json'), manifest);
     const acceptedFiles = new Set(result.accepted.map((k) => k.split(':')[1]));
     const claimedButNotAccepted = claimed.filter((f) => !acceptedFiles.has(f));
     const faultsAll = loadFaults(root, cfg);

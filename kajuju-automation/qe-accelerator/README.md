@@ -192,3 +192,12 @@ The core only needs: (a) a list of typed finding codes, (b) a way to run tests u
 ### Next step: local UI
 
 Not built. The outputs are already the interface: `evidence.json` (immutable), a separate `decisions.json`, `gaps.json`, `results.json`. A first version needs no dependency: a Node `http` server bound to `127.0.0.1` serving one static HTML page and read-only JSON endpoints for a fixed allowlist of evidence files (no path parameters, no command execution), views for the coverage matrix, gaps, verification results and baseline-versus-workflow comparison, and later approve/reject buttons that only append to `decisions.json` (bound to the evidence hash). Starting AI generation from the UI is out of scope for a first version. Estimated 2 to 3 hours, unmeasured.
+
+## Pilot (one run per arm, 2026-11-30)
+
+Not a formal evaluation. See `evaluation/pilot/pilot-results.md` (numbers, limits, labels) and `evaluation/pilot/walkthrough.md` (one gap end to end).
+
+- Both AI arms (model `claude-sonnet-5-5`, subscription login, $0.22 and $0.24 API-equivalent) took confirmed coverage from 1 to 7 of 7 codes and exposed both weekend-scoped faults, with no false positives. Arm A (existing tests) detects 7/8 faults per set and never exercises the weekend two-adult case.
+- The simple prompt matched the structured workflow on these metrics; the structured arm wrote leaner tests. One run each: no claim about which is better.
+- Isolation: confinement of generated tests with `sandbox-exec` (14 checks) and a decoy canary for the generator, both limited to what they exercise. Not a security boundary. The generator keeps the real HOME because the subscription login lives in the macOS keychain.
+- Frozen-manifest amendments A1 to A3 (runner hardening and one reporting fix) are recorded in `evaluation/frozen/manifest.json`; faults, expected outcomes, gate logic and acceptance rules are unchanged.
