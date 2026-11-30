@@ -46,5 +46,13 @@ export default defineConfig({
       testMatch: 'health-check.spec.ts',
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      // SIMULATED PMS, channel manager and OTA availability checks. API level, localhost only. The simulator
+      // is started by a worker fixture in tests/integration/fixtures.ts, not by webServer, so no other project
+      // starts it. SIM_PROFILE=broken (npm run test:integration:broken) fails on purpose and is not run in CI.
+      name: 'integration',
+      testDir: './tests/integration',
+      testMatch: '**/*.spec.ts',
+    },
   ],
 });

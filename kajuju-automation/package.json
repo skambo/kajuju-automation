@@ -9,7 +9,9 @@
     "test:ui": "playwright test --project=e2e --ui",
     "test:headed": "playwright test --project=e2e --headed",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test:rates": "playwright test --project=rates"
+    "test:rates": "playwright test --project=rates",
+    "test:integration": "playwright test --project=integration",
+    "test:integration:broken": "SIM_PROFILE=broken playwright test --project=integration"
   },
   "devDependencies": {
     "@playwright/test": "^1.48.0",
