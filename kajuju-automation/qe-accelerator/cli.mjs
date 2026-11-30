@@ -97,10 +97,15 @@ function analyse() {
       fault: id, affectedOffer: affected,
       searches: Object.values(cell).filter((c) => c.fault === id && cfg.candidateSearches.map((q) => `${q.checkIn}|${q.checkOut}|${q.adults}`).includes(c.search)).map((c) => {
         const exercised = c.expectedOffers.some((o) => o === affected || o.startsWith(affected + '/'));
-        return {
-          search: c.search, affectedOfferExpectedOnThisSearch: exercised, findingsIfFaultPresent: c.model, checkerAgreesWithIndependentModel: JSON.stringify(c.model) === JSON.stringify(c.checker),
-          reading: exercised ? (c.model.length ? 'fault exposed; checker reports it' : 'UNEXPECTED: affected offer is exercised but nothing reported') : 'affected offer is not expected here, so a clean result is correct (missing fault exposure, not a checker defect)',
-        };
+        const [ci, co] = c.search.split('|');
+        let weekendStay = false;
+        for (let t = Date.parse(ci + 'T00:00:00Z'); t < Date.parse(co + 'T00:00:00Z'); t += 86400000) { const d = new Date(t).getUTCDay(); if (d === 5 || d === 6) weekendStay = true; }
+        const scopedOut = op.whenStay === 'includes-weekend-night' && !weekendStay;
+        const reading = c.model.length ? 'fault exposed; checker reports it'
+          : !exercised ? 'affected offer is not expected on this search, so a clean result is correct (missing fault exposure, not a checker defect)'
+          : scopedOut ? 'fault is scoped to stays with a weekend night and this stay has none, so a clean result is correct (missing fault exposure, not a checker defect)'
+          : 'UNEXPECTED: affected offer is exercised and in scope but nothing was reported';
+        return { search: c.search, affectedOfferExpectedOnThisSearch: exercised, faultAppliesToThisStay: !scopedOut, findingsIfFaultPresent: c.model, checkerAgreesWithIndependentModel: JSON.stringify(c.model) === JSON.stringify(c.checker), reading };
       }),
     };
   });
