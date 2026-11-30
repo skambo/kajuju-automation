@@ -1,9 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { authorise, record } from './budget.mjs';
+import { assertNoSymlinks, parseStream, scanToolUse } from './scan.mjs';
+import { join } from 'node:path';
 
 /** Variables that would silently switch billing or endpoint. The runner refuses to start if any is set. */
 export const BILLING_VARS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CONFIG_DIR'];
 const ENV_ALLOW = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR'];
+
+/** Defence in depth: deny common credential and personal-data locations in the real HOME. Not exercised against real files. */
+const HOME_DIRS = ['.ssh', '.aws', '.azure', '.gcloud', '.config', '.kube', '.docker', '.gnupg', '.claude', '.zsh_sessions', 'Library/Keychains', 'Library/Cookies', 'Library/Safari', 'Library/Application Support', 'Library/Preferences'];
+const HOME_FILES = ['.netrc', '.npmrc', '.git-credentials', '.zsh_history', '.bash_history', '.claude.json'];
+export const HOME_DENY = [...HOME_DIRS.map((d) => `Read(~/${d}/**)`), ...HOME_FILES.map((f) => `Read(~/${f})`), 'Edit(~/**)'];
 
 /**
  * Scrubbed environment for the generator: an allowlist, so nothing else (tokens, keys, tool configuration)
@@ -32,23 +39,29 @@ export function callClaude(root, cfg, { sandboxDir, prompt, systemAppend, model,
   const args = [
     '-p', prompt,
     '--model', model,
-    '--output-format', 'json',
+    '--output-format', 'stream-json', '--verbose',
     '--max-budget-usd', String(perCallCapUsd),
     '--no-session-persistence',
     '--setting-sources', 'project',
     '--strict-mcp-config',
     '--disable-slash-commands',
     '--tools', 'Read,Write',
-    '--allowedTools', 'Read(./**)', `Write(./${cfg.generatedDir}/**)`,
+    '--allowedTools', 'Read(./**)', `Edit(./${cfg.generatedDir}/**)`,
+    '--disallowedTools', ...HOME_DENY,
     '--permission-mode', 'default',
   ];
   if (systemAppend) args.push('--append-system-prompt', systemAppend);
   if (jsonSchema) args.push('--json-schema', JSON.stringify(jsonSchema));
+  try { assertNoSymlinks(sandboxDir); } catch (e) { return { skipped: true, reason: `sandbox integrity: ${e.message}` }; }
   const t0 = Date.now();
   const r = spawnSync(bin, args, { cwd: sandboxDir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: generatorEnv() });
   const wallMs = Date.now() - t0;
   let out = null;
-  try { out = JSON.parse(r.stdout); } catch { /* handled below */ }
+  const { events, result } = parseStream(r.stdout ?? '');
+  out = result;
+  const scan = scanToolUse(events, { sandboxDir, generatedDir: join(sandboxDir, cfg.generatedDir), denials: out?.permission_denials });
+  let symlinksAfter = null;
+  try { assertNoSymlinks(sandboxDir); } catch (e) { symlinksAfter = e.message; }
   const usage = out?.usage ?? {};
   const entry = {
     phase, label, arm, runId, model,
@@ -62,9 +75,11 @@ export function callClaude(root, cfg, { sandboxDir, prompt, systemAppend, model,
     exitStatus: r.status,
     model: out?.modelUsage ? Object.keys(out.modelUsage) : model,
     permissionDenials: Array.isArray(out?.permission_denials) ? out.permission_denials.length : null,
+    toolUse: { permitted: scan.permitted, prohibitedAttempts: scan.prohibitedAttempts, prohibitedSucceeded: scan.prohibitedSucceeded, prohibitedDenied: scan.prohibitedDenied, deniedTotal: scan.deniedTotal },
+    symlinksAfter,
   };
   // If the cost could not be read, charge the full reservation so the ledger can never under-count.
   if (entry.costUsd === null) { entry.costUsd = perCallCapUsd; entry.costEstimated = true; }
   record(root, entry);
-  return { skipped: false, entry, raw: out, structured: out?.structured_output ?? null, resultText: typeof out?.result === 'string' ? out.result : '' };
+  return { skipped: false, entry, scan, events, raw: out, structured: out?.structured_output ?? null, resultText: typeof out?.result === 'string' ? out.result : '' };
 }

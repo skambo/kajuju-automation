@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { assertNoSymlinks } from './scan.mjs';
 import { hashPaths, diffHashes, listFiles, readJson, writeJson } from '../core/util.mjs';
 
 /**
@@ -28,6 +29,7 @@ export function createSandbox(root, cfg, { arm, runId }) {
   contract.property = cfg.publicPropertyName;
   writeJson(contractPath, contract);
   mkdirSync(join(dir, cfg.generatedDir), { recursive: true });
+  assertNoSymlinks(dir);
   return { dir, generatedDir: join(dir, cfg.generatedDir), baseline: snapshot(dir, cfg) };
 }
 

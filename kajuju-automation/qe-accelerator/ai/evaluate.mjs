@@ -46,6 +46,8 @@ export function oneRun(root, cfg, { arm, runId, phase, model, runCapUsd, frozenP
   const calls = [];
   let result = null;
   let manifest = null;
+  const toolUseLog = [];
+  let stopped = null;
   const maxAttempts = arm === 'C' ? 3 : 1;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const remaining = +(runCapUsd - spentRun).toFixed(4);
@@ -56,6 +58,12 @@ export function oneRun(root, cfg, { arm, runId, phase, model, runCapUsd, frozenP
     if (call.skipped) { calls.push({ attempt, skipped: true, reason: call.reason }); break; }
     calls.push({ attempt, ...call.entry });
     spentRun += call.entry.costUsd ?? 0;
+    toolUseLog.push({ attempt, ...call.scan });
+    writeJson(join(outDir, 'tool-use.json'), { note: 'Every tool use by the generator, resolved against the real sandbox boundaries. Contents are not stored.', calls: toolUseLog });
+    if (call.scan.prohibitedAttempts > 0 || call.entry.symlinksAfter) {
+      stopped = { attempt, reason: 'unexpected tool use outside the permitted area (attempted or successful) or a symlink appeared', prohibitedAttempts: call.scan.prohibitedAttempts, prohibitedSucceeded: call.scan.prohibitedSucceeded };
+      break;
+    }
     if (call.structured) manifest = call.structured;
     const draftsDir = join(outDir, `drafts-attempt${attempt}`);
     mkdirSync(draftsDir, { recursive: true });
@@ -67,6 +75,12 @@ export function oneRun(root, cfg, { arm, runId, phase, model, runCapUsd, frozenP
     if (!iso.ok || (result.rejected.length === 0 && result.staticRejected.length === 0)) break;
   }
   const iso = verifySandbox(sb, cfg, heldoutIds);
+  if (stopped) {
+    destroySandbox(sb);
+    const record = { arm, runId, phase, ran: false, stoppedForReview: stopped, calls, spentRun, sandboxOk: iso.ok };
+    writeJson(join(outDir, 'run-result.json'), record);
+    return { record, existingCache };
+  }
   if (result) {
     const claimed = (manifest?.tests ?? []).map((t) => t.file);
     const acceptedFiles = new Set(result.accepted.map((k) => k.split(':')[1]));
@@ -76,7 +90,7 @@ export function oneRun(root, cfg, { arm, runId, phase, model, runCapUsd, frozenP
     writeJson(join(outDir, 'evidence.json'), toEvidence(result, { sandbox: iso, calls, claimed: { files: claimed, claimedButNotAccepted }, gaps: undefined }));
     writeFileSync(join(outDir, 'summary.md'), renderSummary(result, `Arm ${arm}, run ${runId} (${phase})`));
     for (const k of result.accepted) { const f = k.split(':')[1]; cpSync(join(sb.generatedDir, f), join(outDir, `accepted-${f}`)); }
-    const record = summarise(result, { arm, runId, phase, calls, iso, claimedCount: claimed.length, claimedButNotAccepted: claimedButNotAccepted.length, spentRun });
+    const record = summarise(result, { toolUseLog, arm, runId, phase, calls, iso, claimedCount: claimed.length, claimedButNotAccepted: claimedButNotAccepted.length, spentRun });
     writeJson(join(outDir, 'run-result.json'), record);
     destroySandbox(sb);
     return { record, existingCache };
@@ -87,7 +101,7 @@ export function oneRun(root, cfg, { arm, runId, phase, model, runCapUsd, frozenP
   return { record, existingCache };
 }
 
-function summarise(result, { arm, runId, phase, calls, iso, claimedCount, claimedButNotAccepted, spentRun }) {
+function summarise(result, { toolUseLog = [], arm, runId, phase, calls, iso, claimedCount, claimedButNotAccepted, spentRun }) {
   const tiers = (m) => Object.values(m).filter((r) => r.tier === 'confirmed').length;
   const real = calls.filter((c) => !c.skipped);
   const sum = (k) => real.reduce((a, c) => a + (c[k] ?? 0), 0);
@@ -104,6 +118,7 @@ function summarise(result, { arm, runId, phase, calls, iso, claimedCount, claime
     costUsd: sum('costUsd'), costEstimatedAnyCall: real.some((c) => c.costEstimated),
     tokens: { input: tok('input'), output: tok('output'), cacheRead: tok('cacheRead'), cacheCreate: tok('cacheCreate') },
     generationWallMs: sum('wallMs'), gateWallMs: result.meta.gateWallMs,
+    toolUse: { prohibitedAttempts: toolUseLog.reduce((a, c) => a + c.prohibitedAttempts, 0), prohibitedSucceeded: toolUseLog.reduce((a, c) => a + c.prohibitedSucceeded, 0), permitted: toolUseLog.reduce((a, c) => a + c.permitted, 0) },
     humanReviewMinutes: null,
   };
 }
