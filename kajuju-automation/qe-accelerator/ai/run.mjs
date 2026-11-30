@@ -20,6 +20,7 @@ export const HOME_DENY = [...HOME_DIRS.map((d) => `Read(~/${d}/**)`), ...HOME_FI
 export function generatorEnv() {
   const env = {};
   for (const k of ENV_ALLOW) if (process.env[k] !== undefined) env[k] = process.env[k];
+  if (process.env.QE_CLAUDE_BIN) for (const k of ['QE_FAKE_DRAFTS', 'QE_FAKE_ONLY']) if (process.env[k]) env[k] = process.env[k]; // offline test double only
   env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
   return env;
 }

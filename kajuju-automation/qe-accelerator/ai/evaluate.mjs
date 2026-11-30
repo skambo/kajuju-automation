@@ -15,7 +15,7 @@ function promptFor(root, arm, matrix, attempt, feedback) {
   const common = read(root, 'qe-accelerator/ai/prompts/common.md');
   if (arm === 'B') {
     const codes = Object.entries(matrix.coverage).filter(([, t]) => t !== 'confirmed').map(([c]) => c);
-    return `${common}\n\nTask: improve the test coverage of the availability checker. These finding codes have no explicit test today: ${codes.join(', ')}. Note that the "weekend-3-adults" contract search never offers the Garden Twin Room, so faults on that room are invisible to it; consider whether other searches are needed. Write the test files now, then reply with one short line.`;
+    return `${common}\n\nTask: improve the test coverage of the availability checker. These finding codes have no explicit test today: ${codes.join(', ')}. Write the test files now, then reply with one short line.`;
   }
   if (attempt === 0) return `${common}\n\nTask: follow the qe-test-gap-closure procedure (given in your system instructions) for every gap in qe-accelerator/matrix.json. Write the files, then return the structured manifest.`;
   return `${common}\n\nThe independent gate rejected some of your drafts. Rewrite ONLY the rejected files named below, addressing the stated reasons, then return the full structured manifest for the files that now exist.\n\n${feedback}`;
@@ -58,6 +58,8 @@ export function oneRun(root, cfg, { arm, runId, phase, model, runCapUsd, frozenP
     if (call.skipped) { calls.push({ attempt, skipped: true, reason: call.reason }); break; }
     calls.push({ attempt, ...call.entry });
     spentRun += call.entry.costUsd ?? 0;
+    writeFileSync(join(outDir, `attempt${attempt}-final-response.txt`), call.resultText ?? '');
+    if (call.structured) writeJson(join(outDir, `attempt${attempt}-structured-output.json`), call.structured);
     toolUseLog.push({ attempt, ...call.scan });
     writeJson(join(outDir, 'tool-use.json'), { note: 'Every tool use by the generator, resolved against the real sandbox boundaries. Contents are not stored.', calls: toolUseLog });
     if (call.scan.prohibitedAttempts > 0 || call.entry.symlinksAfter) {
@@ -91,7 +93,8 @@ export function oneRun(root, cfg, { arm, runId, phase, model, runCapUsd, frozenP
     writeJson(join(outDir, 'evidence.json'), toEvidence(result, { sandbox: iso, calls, claimed: { files: claimed, claimedButNotAccepted }, gaps: undefined }));
     writeFileSync(join(outDir, 'summary.md'), renderSummary(result, `Arm ${arm}, run ${runId} (${phase})`));
     for (const k of result.accepted) { const f = k.split(':')[1]; cpSync(join(sb.generatedDir, f), join(outDir, `accepted-${f}`)); }
-    const record = summarise(result, { toolUseLog, arm, runId, phase, calls, iso, claimedCount: claimed.length, claimedButNotAccepted: claimedButNotAccepted.length, spentRun });
+    const acceptedLoc = result.accepted.map((k) => k.split(':')[1]).reduce((a, f) => a + readFileSync(join(sb.generatedDir, f), 'utf8').split('\n').length, 0);
+    const record = summarise(result, { acceptedLoc, toolUseLog, arm, runId, phase, calls, iso, claimedCount: claimed.length, claimedButNotAccepted: claimedButNotAccepted.length, spentRun });
     writeJson(join(outDir, 'run-result.json'), record);
     destroySandbox(sb);
     return { record, existingCache };
@@ -102,7 +105,7 @@ export function oneRun(root, cfg, { arm, runId, phase, model, runCapUsd, frozenP
   return { record, existingCache };
 }
 
-function summarise(result, { toolUseLog = [], arm, runId, phase, calls, iso, claimedCount, claimedButNotAccepted, spentRun }) {
+function summarise(result, { acceptedLoc = null, toolUseLog = [], arm, runId, phase, calls, iso, claimedCount, claimedButNotAccepted, spentRun }) {
   const tiers = (m) => Object.values(m).filter((r) => r.tier === 'confirmed').length;
   const real = calls.filter((c) => !c.skipped);
   const sum = (k) => real.reduce((a, c) => a + (c[k] ?? 0), 0);
@@ -120,8 +123,21 @@ function summarise(result, { toolUseLog = [], arm, runId, phase, calls, iso, cla
     tokens: { input: tok('input'), output: tok('output'), cacheRead: tok('cacheRead'), cacheCreate: tok('cacheCreate') },
     generationWallMs: sum('wallMs'), gateWallMs: result.meta.gateWallMs,
     toolUse: { prohibitedAttempts: toolUseLog.reduce((a, c) => a + c.prohibitedAttempts, 0), prohibitedSucceeded: toolUseLog.reduce((a, c) => a + c.prohibitedSucceeded, 0), permitted: toolUseLog.reduce((a, c) => a + c.permitted, 0) },
+    acceptedLoc,
+    searches: searchStats(result),
+    blindSpot: { dev: blind(m.dev.withAccepted), heldout: blind(m.heldout.withAccepted) },
+    verificationWallMs: result.durations.generatedSweepWallMs,
+    endToEndWallMs: sum('wallMs') + result.durations.generatedSweepWallMs,
     humanReviewMinutes: null,
   };
+}
+const blind = (m) => (m.perFault ?? []).filter((f) => f.namedGap).map((f) => ({ fault: f.id, detected: f.detected, diagnosed: f.diagnosed }));
+/** Search requests sent by accepted generated tests: total sends, and the distinct searches they cover. */
+function searchStats(result) {
+  const acc = new Set(result.accepted);
+  const tests = result.tests.filter((t) => t.group === 'generated' && acc.has(t.key));
+  const all = tests.flatMap((t) => t.searches);
+  return { totalSent: all.length, distinct: new Set(all).size, perTest: Object.fromEntries(tests.map((t) => [t.file, t.searches.length])), distinctList: [...new Set(all)].sort() };
 }
 const pick = (m) => ({ faults: m.faults, detected: m.detected, diagnosed: m.diagnosed, notExercised: m.notExercised, faultKillRate: m.faultKillRate, diagnosisRate: m.diagnosisRate, falsePositives: m.falsePositives, falseNegatives: m.falseNegatives });
 
@@ -153,8 +169,15 @@ export function report(root) {
       falseNegativesHeldout: stats(rs.map((r) => r.heldout.falseNegatives.claimedCodeProducedButTestPassed)),
       costUsd: stats(rs.map((r) => r.costUsd)),
       tokensOutput: stats(rs.map((r) => r.tokens.output)),
+      acceptedLoc: stats(rs.map((r) => r.acceptedLoc)),
+      searchesTotalSent: stats(rs.map((r) => r.searches.totalSent)),
+      searchesDistinct: stats(rs.map((r) => r.searches.distinct)),
+      blindSpot: rs.map((r) => ({ runId: r.runId, dev: r.blindSpot.dev, heldout: r.blindSpot.heldout })),
       generationWallMs: stats(rs.map((r) => r.generationWallMs)),
-      gateWallMs: stats(rs.map((r) => r.gateWallMs)),
+      verificationWallMs: stats(rs.map((r) => r.verificationWallMs)),
+      endToEndWallMs: stats(rs.map((r) => r.endToEndWallMs)),
+      tokensInputCacheCreate: stats(rs.map((r) => r.tokens.cacheCreate)),
+      prohibitedToolAttempts: rs.reduce((a, r) => a + (r.toolUse?.prohibitedAttempts ?? 0), 0),
       sandboxViolations: rs.filter((r) => !r.sandboxOk || r.protectedAfterOk === false).length,
     };
   }

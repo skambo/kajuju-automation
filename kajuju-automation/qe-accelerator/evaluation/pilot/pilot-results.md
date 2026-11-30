@@ -1,5 +1,7 @@
 # Pilot results (one run per arm). Not a formal evaluation.
 
+> **Erratum (2026-11-30, added before the formal evaluation).** The gate-time row and the statement that arm C "halved gate time" are wrong. Arm B's gate figure (178 s) included an 85.7 s sweep of the existing tests that arm C reused from cache (92 s). The sweeps of the generated tests took 87.4 s for B and 87.6 s for C: equal. The raw evidence files are unchanged and correct. Use generated-sweep time for comparisons.
+
 Model for both arms: `claude-sonnet-5-5`. Dates 2026-11-30. Labels: **[M]** measured, **[E]** estimated, **[H]** hypothesis. One run per arm: no statistical claim is made.
 
 ## Arm A, B and C against the frozen faults [M]

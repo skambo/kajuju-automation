@@ -198,6 +198,6 @@ Not built. The outputs are already the interface: `evidence.json` (immutable), a
 Not a formal evaluation. See `evaluation/pilot/pilot-results.md` (numbers, limits, labels) and `evaluation/pilot/walkthrough.md` (one gap end to end).
 
 - Both AI arms (model `claude-sonnet-5-5`, subscription login, $0.22 and $0.24 API-equivalent) took confirmed coverage from 1 to 7 of 7 codes and exposed both weekend-scoped faults, with no false positives. Arm A (existing tests) detects 7/8 faults per set and never exercises the weekend two-adult case.
-- The simple prompt matched the structured workflow on these metrics; the structured arm wrote leaner tests. One run each: no claim about which is better.
+- The simple prompt matched the structured workflow on these metrics; the structured arm wrote leaner tests (the pilot's "halved gate time" claim was an artefact, see the erratum in `pilot-results.md`). One run each: no claim about which is better.
 - Isolation: confinement of generated tests with `sandbox-exec` (14 checks) and a decoy canary for the generator, both limited to what they exercise. Not a security boundary. The generator keeps the real HOME because the subscription login lives in the macOS keychain.
 - Frozen-manifest amendments A1 to A3 (runner hardening and one reporting fix) are recorded in `evaluation/frozen/manifest.json`; faults, expected outcomes, gate logic and acceptance rules are unchanged.

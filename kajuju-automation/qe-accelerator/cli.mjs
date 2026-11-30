@@ -154,7 +154,8 @@ async function evaluateCmd() {
   const matrix = ev.loadMatrix(ROOT);
   const tmp = scratch();
   let cache;
-  for (let r = 1; r <= runs; r++) for (const a of arms) {
+  // Execution order alternates between run pairs (B,C then C,B then B,C ...) to reduce systematic ordering effects.
+  for (let r = 1; r <= runs; r++) for (const a of (r % 2 === 0 ? [...arms].reverse() : arms)) {
     const { record, existingCache } = ev.oneRun(ROOT, cfg, { arm: a, runId: String(r), phase, model, runCapUsd, frozenPath: FROZEN, matrix, tmp, existingCache: cache });
     cache = existingCache;
     console.log(`[${phase}] arm ${a} run ${r}:`, JSON.stringify({ ran: record.ran, accepted: record.accepted, rejected: record.rejected, costUsd: record.costUsd ?? record.spentRun, sandboxOk: record.sandboxOk }));

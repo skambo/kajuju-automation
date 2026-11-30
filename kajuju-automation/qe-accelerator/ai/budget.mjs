@@ -26,11 +26,12 @@ export function authorise(root, { phase, perCallCapUsd }) {
   if (!existsSync(p.budget)) return { ok: false, reason: 'no budget.json: no spend has been approved' };
   const b = readJson(p.budget);
   if (!(b.approvedTotalUsd > 0)) return { ok: false, reason: 'approvedTotalUsd is not set above zero' };
-  const phaseCap = phase === 'pilot' ? b.pilotCapUsd : b.approvedTotalUsd;
+  const phaseCap = phase === 'pilot' ? b.pilotCapUsd : phase === 'formal' ? b.formalCapUsd : b.approvedTotalUsd;
+  if (phase === 'formal' && !(b.formalCapUsd > 0)) return { ok: false, reason: 'formalCapUsd is not set above zero' };
   const totalSpent = spent(root);
   const phaseSpent = spent(root, phase);
   if (totalSpent + perCallCapUsd > b.approvedTotalUsd) return { ok: false, reason: `would exceed total cap (spent ${totalSpent.toFixed(4)} + reserve ${perCallCapUsd} > ${b.approvedTotalUsd})` };
-  if (phase === 'pilot' && phaseSpent + perCallCapUsd > phaseCap) return { ok: false, reason: `would exceed pilot cap (${phaseSpent.toFixed(4)} + ${perCallCapUsd} > ${phaseCap})` };
+  if ((phase === 'pilot' || phase === 'formal') && phaseSpent + perCallCapUsd > phaseCap) return { ok: false, reason: `would exceed phase cap (${phaseSpent.toFixed(4)} + ${perCallCapUsd} > ${phaseCap})` };
   return { ok: true, remainingTotalUsd: b.approvedTotalUsd - totalSpent };
 }
 
