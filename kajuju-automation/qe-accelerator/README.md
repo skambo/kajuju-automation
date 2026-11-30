@@ -201,3 +201,7 @@ Not a formal evaluation. See `evaluation/pilot/pilot-results.md` (numbers, limit
 - The simple prompt matched the structured workflow on these metrics; the structured arm wrote leaner tests (the pilot's "halved gate time" claim was an artefact, see the erratum in `pilot-results.md`). One run each: no claim about which is better.
 - Isolation: confinement of generated tests with `sandbox-exec` (14 checks) and a decoy canary for the generator, both limited to what they exercise. Not a security boundary. The generator keeps the real HOME because the subscription login lives in the macOS keychain.
 - Frozen-manifest amendments A1 to A3 (runner hardening and one reporting fix) are recorded in `evaluation/frozen/manifest.json`; faults, expected outcomes, gate logic and acceptance rules are unchanged.
+
+## Formal evaluation (3 runs per arm, 2026-11-30)
+
+See `evaluation/formal/results.md` (numbers, individual runs, limits), `evaluation/formal/protocol-amendment.md`, `evaluation/formal/human-review-findings.md` and `evaluation/formal/portfolio-summary.md`. Summary: equal coverage, detection, diagnosis and false positives in both arms; the structured arm was more consistent (one held-out weekend miss for the plain prompt in one run of three) and cost about 45% more. Three runs: no statistical claim.
