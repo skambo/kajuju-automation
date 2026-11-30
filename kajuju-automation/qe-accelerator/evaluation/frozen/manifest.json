@@ -1,9 +1,9 @@
 {
   "schema": "qe-accelerator/frozen-manifest@1",
-  "frozenAt": "2026-11-30T14:09:42.307Z",
+  "frozenAt": "2026-11-30T14:46:07.362Z",
   "node": "v25.4.0",
   "playwright": "Version 1.58.2",
-  "gitCommit": "803085b51402225143bcdfcb158ec330b5e774fc",
+  "gitCommit": "c3060b6effed5c899ef5b3ba4de901f4770cc709",
   "note": "Fault definitions, expected outcomes, gate logic and acceptance rules are frozen by these hashes. Generation must not start before this file is committed.",
   "acceptanceRules": [
     "static check passes (allowlisted imports, no process/fs/network/eval, no skip/fixme/fail/only, non-trivial expect)",
@@ -38,7 +38,7 @@
     "qe-accelerator/core/selftest.mjs": "6302f726eabe33e9508f1ebd7fbe198d1b89785ff0056fc59c10cedb23771706",
     "qe-accelerator/core/static-check.mjs": "42f7610af5873d8aa3778613cd241c661b95761f775b2af3e13e4e83d4aec7b8",
     "qe-accelerator/core/util.mjs": "b11986e776d014e3bafc330e6ff5870b8bc34aa02c928df7046406fad94854e9",
-    "qe-accelerator/adapters/kajuju/accelerator.config.json": "287c7c163b5c77c0c8f67d0f21b91cd6aa41afa21eec077d7424d5cd48e35661",
+    "qe-accelerator/adapters/kajuju/accelerator.config.json": "2fea32bb32a50bc8e14db582c06489de926e3f59042926c9333f34034426d74e",
     "qe-accelerator/adapters/kajuju/faults/dev.json": "d0ce46ff56ec75f8c83db1866ce4e30772a45a134a03cacf84f07452b5194354",
     "qe-accelerator/adapters/kajuju/faults/heldout.json": "5912305287b97fa1f59b44b4b8bd79c11c38a103dd31cb6d48ffc7bf6ef4fed3",
     "qe-accelerator/adapters/kajuju/impact.ts": "63ad40e6803873af24917eecc34e2546b9510b0122874ca780ad8fbaf9d6f2a8",
@@ -70,12 +70,31 @@
     "qe-accelerator/ai/fake-claude.mjs": "cfd4323d6b9b82418b974a009baacab5be1cfeb2ccd507243a9ee682e80d4745",
     "qe-accelerator/ai/manifest.schema.json": "01311b68000c748b324b3d8c27b648208c3a7ae76b2ae3642d36d6ea1dac5395",
     "qe-accelerator/ai/prompts/common.md": "f245d16f3c91dd79cd5240088c8551728988770cbfcb2f1ff8704710810c68bd",
-    "qe-accelerator/ai/run.mjs": "713c94beddfa635c4e955db90352f75e6e7f99340053f80ce50a622f71955acb",
+    "qe-accelerator/ai/run.mjs": "e66fdfd25db3f9ebdfa2c6be4096f4bf69b20c23afc8f0b8f5e8148aa52c883e",
     "qe-accelerator/ai/sandbox.mjs": "8eb348d5556b43e85f33c5b8241ed87c81dd74bbe2980ae43a2e62eff4a4d01b",
-    ".claude/skills/qe-test-gap-closure/SKILL.md": "e07b08081e3f2bf9ea1da79ee15e2a8b3bfecebe62876e8c32d03f5272cd9280"
+    ".claude/skills/qe-test-gap-closure/SKILL.md": "e07b08081e3f2bf9ea1da79ee15e2a8b3bfecebe62876e8c32d03f5272cd9280",
+    "qe-accelerator/confine.mjs": "d13b4bf89cf5188fe1b44b7bd29e5d9932819f70cd06701524665d44d2b7a428"
   },
   "faultSetHashes": {
     "dev": "d0ce46ff56ec75f8c83db1866ce4e30772a45a134a03cacf84f07452b5194354",
     "heldout": "5912305287b97fa1f59b44b4b8bd79c11c38a103dd31cb6d48ffc7bf6ef4fed3"
-  }
+  },
+  "amendments": [
+    {
+      "id": "A1",
+      "at": "2026-11-30T14:46:07.362Z",
+      "phase": "pre-pilot hardening",
+      "previousFrozenAt": "2026-11-30T14:09:42.307Z",
+      "previousGitCommit": "803085b51402225143bcdfcb158ec330b5e774fc",
+      "changedProtectedFiles": [
+        "qe-accelerator/adapters/kajuju/accelerator.config.json",
+        "qe-accelerator/ai/run.mjs",
+        "qe-accelerator/confine.mjs"
+      ],
+      "faultSetHashesUnchanged": true,
+      "acceptanceRulesUnchanged": true,
+      "gateLogicFilesUnchanged": true,
+      "reason": "Generator runner: scrubbed environment, billing-variable guard, path-scoped Read/Write permissions, Glob/Grep removed. New file confine.mjs (OS-level confinement of generated-test execution, applied outside the gate code). Verification logic, faults, expected outcomes and acceptance rules are unchanged."
+    }
+  ]
 }

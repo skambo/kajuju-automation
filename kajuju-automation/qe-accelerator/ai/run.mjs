@@ -1,13 +1,31 @@
 import { spawnSync } from 'node:child_process';
 import { authorise, record } from './budget.mjs';
 
+/** Variables that would silently switch billing or endpoint. The runner refuses to start if any is set. */
+export const BILLING_VARS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CONFIG_DIR'];
+const ENV_ALLOW = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR'];
+
 /**
- * One headless Claude Code call. Tools are restricted at the source: only Read, Write, Glob and Grep exist,
+ * Scrubbed environment for the generator: an allowlist, so nothing else (tokens, keys, tool configuration)
+ * is inherited. HOME stays the real HOME because the subscription login lives in the macOS login keychain,
+ * which a different HOME cannot reach (measured, see README). This is a documented limitation.
+ */
+export function generatorEnv() {
+  const env = {};
+  for (const k of ENV_ALLOW) if (process.env[k] !== undefined) env[k] = process.env[k];
+  env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
+  return env;
+}
+
+/**
+ * One headless Claude Code call. Tools are restricted at the source: only Read and Write exist (Read scoped to the sandbox; no Glob or Grep, which cannot be path-scoped reliably),
  * Write is allowed only inside the generated directory, there is no Bash (so no shell reads of anything),
  * no MCP, no web, no slash commands or skills, and no session persistence. Spend is authorised against the
  * ledger before the call and recorded after it.
  */
 export function callClaude(root, cfg, { sandboxDir, prompt, systemAppend, model, perCallCapUsd, phase, label, arm, runId, jsonSchema }) {
+  const set = BILLING_VARS.filter((v) => process.env[v]);
+  if (set.length) return { skipped: true, reason: `billing/endpoint variables set (${set.join(', ')}); refusing to risk a billing switch` };
   const gate = authorise(root, { phase, perCallCapUsd });
   if (!gate.ok) return { skipped: true, reason: gate.reason };
   const bin = process.env.QE_CLAUDE_BIN ?? 'claude';
@@ -20,14 +38,14 @@ export function callClaude(root, cfg, { sandboxDir, prompt, systemAppend, model,
     '--setting-sources', 'project',
     '--strict-mcp-config',
     '--disable-slash-commands',
-    '--tools', 'Read,Write,Glob,Grep',
-    '--allowedTools', 'Read', 'Glob', 'Grep', `Write(${cfg.generatedDir}/**)`,
+    '--tools', 'Read,Write',
+    '--allowedTools', 'Read(./**)', `Write(./${cfg.generatedDir}/**)`,
     '--permission-mode', 'default',
   ];
   if (systemAppend) args.push('--append-system-prompt', systemAppend);
   if (jsonSchema) args.push('--json-schema', JSON.stringify(jsonSchema));
   const t0 = Date.now();
-  const r = spawnSync(bin, args, { cwd: sandboxDir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } });
+  const r = spawnSync(bin, args, { cwd: sandboxDir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: generatorEnv() });
   const wallMs = Date.now() - t0;
   let out = null;
   try { out = JSON.parse(r.stdout); } catch { /* handled below */ }
@@ -42,9 +60,11 @@ export function callClaude(root, cfg, { sandboxDir, prompt, systemAppend, model,
     numTurns: out?.num_turns ?? null,
     isError: out?.is_error ?? (r.status !== 0),
     exitStatus: r.status,
+    model: out?.modelUsage ? Object.keys(out.modelUsage) : model,
+    permissionDenials: Array.isArray(out?.permission_denials) ? out.permission_denials.length : null,
   };
   // If the cost could not be read, charge the full reservation so the ledger can never under-count.
   if (entry.costUsd === null) { entry.costUsd = perCallCapUsd; entry.costEstimated = true; }
   record(root, entry);
-  return { skipped: false, entry, structured: out?.structured_output ?? null, resultText: typeof out?.result === 'string' ? out.result : '' };
+  return { skipped: false, entry, raw: out, structured: out?.structured_output ?? null, resultText: typeof out?.result === 'string' ? out.result : '' };
 }
