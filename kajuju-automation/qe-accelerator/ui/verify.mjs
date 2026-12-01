@@ -76,6 +76,7 @@ if (chromium) {
     check('overview: example prices from evidence', /Expected price/.test(ov) && /KES 19,000/.test(ov) && /Incorrect price/.test(ov) && /KES 1,900/.test(ov) && /Example: Incorrect room pricing/.test(ov));
     check('overview: sections present in order', ['Identifying what isn’t being tested|Identifying what isn\'t being tested', 'How it works', 'Example: Incorrect room pricing', 'What the evaluation demonstrated', 'Benefits for engineering teams', 'Technology', 'Current scope'].map((x) => ov.search(new RegExp(x))).every((v, i, arr) => v >= 0 && (i === 0 || v > arr[i - 1])));
     check('overview: supporting note and benefit note', /excludes one unmetered call and does not represent verified additional account charges/.test(ov) && /Engineering time savings and production impact have not yet been measured/.test(ov));
+    check('overview: objective statement', /This tool helps quality engineers, product teams and software engineers make informed testing decisions\./.test(ov) && !/not to replace quality engineers/.test(ov));
     check('overview: no pending jargon in primary copy', !/Arm B|Arm C|Gate verdict|Sweep|Raw findings|Erratum|BLIND-SPOT|F08|H08|PRICE_MISMATCH/.test(ov));
     await shot('overview');
     await page.getByRole('link', { name: 'Explore walkthrough' }).first().click(); await page.waitForSelector('.wstep');
@@ -91,7 +92,7 @@ if (chromium) {
     await page.goto(`${base}/#/walkthrough`); await page.waitForSelector('.wstep');
     let w = await text(); pages.walkthrough = w;
     await shot('walkthrough');
-    check('walkthrough: heading and six questions', /Example: Incorrect room pricing/.test(w) && (await page.locator('.wstep').count()) === 6 && ['What should happen?', 'Why did the existing test miss the error?', 'What was missing?', 'What did the accelerator do?', 'Did the new test work?', 'What was the outcome?'].every((x) => w.includes(x)));
+    check('walkthrough: heading, description, scenario label and six questions', /^Walkthrough/.test(w) && /In this example, I used the accelerator to assess test coverage for a hospitality booking system and verify that room prices were displayed correctly\./.test(w) && /Example Lodge\. Simulated booking integration\./.test(w) && !/Example: Incorrect room pricing/.test(w) && (await page.locator('.wstep').count()) === 6 && ['What should happen?', 'Why did the existing test miss the error?', 'What was missing?', 'What did the accelerator do?', 'Did the new test work?', 'What was the outcome?'].every((x) => w.includes(x)));
     check('walkthrough: scenario and prices from evidence', /Garden Twin Room/.test(w) && /Weekend booking for two adults/.test(w) && /KES 19,000/.test(w) && /KES 1,900/.test(w));
     check('walkthrough: technical evidence hidden by default', (await page.locator('.wstep pre').first().isVisible()) === false && !/BLIND-SPOT|F08|PRICE_MISMATCH/.test(await page.locator('.wsteps').innerText()));
     await page.getByText('View existing test details').click();
@@ -214,9 +215,8 @@ if (chromium) {
     check('results: evidence labels in methodology section', /A result recorded during an executed evaluation/.test(await text()) && /A calculated or approximate value, including API equivalent usage costs/.test(await text()));
     await page.getByRole('tab', { name: 'Pilot' }).click(); await page.waitForSelector('.note-box');
     const pil = await text();
-    check('results: pilot timing note shown once and compact', (pil.match(/Note on timing measurements/g) ?? []).length === 1 && /approximately 88 seconds/.test(pil) && (await page.locator('.callout.warn').count()) === 0);
-    await page.getByText('View timing methodology').click();
-    check('results: full dated timing correction remains accessible', /Erratum \(2026-11-30/.test(await text()) && /87\.4 s for B and 87\.6 s for C/.test(await text()));
+    check('results: pilot shows only the supplied verification time explanation', /Verification time\. Both approaches took approximately 88 seconds to verify the generated tests\./.test(pil) && !/Erratum|cached|Arm B|Arm C|Note on timing|timing methodology|halved/.test(pil) && (await page.locator('.callout.warn').count()) === 0);
+    check('results: pilot table shows corrected verification times from evidence', /Verification time\s+The time taken[\s\S]*8[78] s[\s\S]*8[78] s/.test(pil));
     await page.getByRole('tab', { name: 'Baseline' }).click(); await page.waitForFunction(() => /before additional tests were generated/.test(document.querySelector('main')?.innerText ?? ''));
     check('results: baseline tab', /Results from the existing automated tests before additional tests were generated/.test(await text()));
 

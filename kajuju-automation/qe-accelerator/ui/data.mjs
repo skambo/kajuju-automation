@@ -229,9 +229,7 @@ export function results() {
     } });
     return { B: agg(by.B), C: agg(by.C) };
   };
-  const pilotText = readText(join(EVAL, 'pilot/pilot-results.md')) ?? '';
-  const erratum = (/^> \*\*Erratum[^\n]*/m.exec(pilotText) ?? [null])[0];
-  return { total: Object.keys(CODE_TEXT).length, baseline: baselineMetrics(), pilot: phase('pilot'), formal: phase('formal'), erratum: erratum ? erratum.replace(/^> /, '').replace(/\*\*/g, '') : null, consumption: consumption() };
+  return { total: Object.keys(CODE_TEXT).length, baseline: baselineMetrics(), pilot: phase('pilot'), formal: phase('formal'), consumption: consumption() };
 }
 
 export function consumption() {

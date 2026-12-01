@@ -196,7 +196,8 @@ async function overview(main) {
     section('Technology', null, h('div', { class: 'card' }, h('dl', { class: 'kv' }, TECH.flatMap(([n, d]) => [h('dt', null, n), h('dd', null, d)])))),
     section('Current scope', null, h('div', { class: 'card' },
       h('p', null, 'This proof of concept was evaluated using one simulated integration. The evaluation demonstrates improvements in confirmed test coverage.'),
-      h('p', null, 'Engineering time savings, production impact and applicability to other products have not yet been established.'))));
+      h('p', null, 'Engineering time savings, production impact and applicability to other products have not yet been established.'),
+      h('p', null, 'This tool helps quality engineers, product teams and software engineers make informed testing decisions.'))));
 }
 const capitalWord = (n) => { const w = words(n); return w[0].toUpperCase() + w.slice(1); };
 const TECH = [['Node.js', 'Runs the accelerator and local web server.'], ['TypeScript', 'Implements the automated tests and simulated integration.'], ['Playwright', 'Executes the automated tests.'], ['Claude Code', 'Generates candidate tests for identified coverage gaps.'], ['JSON', 'Stores structured results and verification evidence.'], ['Git', 'Provides version control and records changes.'], ['HTML, CSS and JavaScript', 'Provide the interface for exploring results.']];
@@ -437,8 +438,7 @@ async function results(main, q) {
     const pb = res.pilot.B.runs[0], pc = res.pilot.C.runs[0];
     const avg = pb && pc && pb.verificationMs !== null && pc.verificationMs !== null ? Math.round((pb.verificationMs + pc.verificationMs) / 2000) : null;
     body.push(h('p', { class: 'muted' }, 'An initial trial of both test generation approaches.'),
-      h('div', { class: 'note-box' }, h('strong', null, 'Note on timing measurements. '), `Both approaches took approximately ${avg ?? 'Not recorded'} seconds to verify the generated tests. An earlier comparison included cached results and has been corrected.`,
-        res.erratum ? disclosure('View timing methodology', null, h('p', { class: 'small' }, res.erratum)) : null),
+      h('div', { class: 'note-box' }, h('strong', null, 'Verification time. '), `Both approaches took approximately ${avg ?? 'Not recorded'} seconds to verify the generated tests.`),
       dataTable(['Metric', 'Existing tests', 'Simple prompt', 'Structured prompt'], R.primary.map((r) => [labelCell(r), r.base(b), pb ? cellFor(r.run(pb)) : 'Not recorded', pc ? cellFor(r.run(pc)) : 'Not recorded'])),
       detailed(['Metric', 'Existing tests', 'Simple prompt', 'Structured prompt'], (r) => [r.base(b), pb ? cellFor(r.run(pb)) : 'Not recorded', pc ? cellFor(r.run(pc)) : 'Not recorded']));
   } else {
@@ -486,7 +486,7 @@ async function results(main, q) {
 /* ---------- walkthrough ---------- */
 async function walkthrough(main, q) {
   const w = await api('/api/walkthrough');
-  if (!w) return main.append(...header('Example: Incorrect room pricing'), unavailable('Walkthrough evidence is not available.'));
+  if (!w) return main.append(...header('Walkthrough'), unavailable('Walkthrough evidence is not available.'));
   const rrC = w.rerun?.tests?.find((x) => x.arm === 'C');
   const rrB = w.rerun?.tests?.find((x) => x.arm === 'B');
   const f = rrC?.findings?.[0];
@@ -505,9 +505,9 @@ async function walkthrough(main, q) {
       h('p', { class: 'small muted' }, `Pilot runs. The simple prompt test sends ${w.tests?.B?.searchCount ?? 'an unrecorded number of'} searches and the structured prompt test sends ${w.tests?.C?.searchCount ?? 'an unrecorded number of'}. Test length does not indicate how easy a test is to maintain.`),
       h('div', { class: 'tabs', role: 'tablist' }, btns.B, btns.C), panes.B, panes.C);
   };
-  main.append(...header('Example: Incorrect room pricing', 'See how a pricing error was missed by existing tests and how an additional test detected it.'),
+  main.append(...header('Walkthrough', 'In this example, I used the accelerator to assess test coverage for a hospitality booking system and verify that room prices were displayed correctly.'),
     h('div', { class: 'card section' },
-      h('p', null, h('strong', null, f?.room ?? 'Garden Twin Room')), h('p', { class: 'muted' }, `Weekend booking for ${words(Number(adultsTwo))} adults`),
+      h('p', { class: 'label' }, 'Example Lodge. Simulated booking integration.'), h('p', null, h('strong', null, f?.room ?? 'Garden Twin Room')), h('p', { class: 'muted' }, `Weekend booking for ${words(Number(adultsTwo))} adults`),
       f ? h('div', { class: 'grid g2 spaced' }, h('div', { class: 'price ok' }, h('div', { class: 'label' }, 'Expected price'), h('div', { class: 'v' }, kes(f.expected))), h('div', { class: 'price bad' }, h('div', { class: 'label' }, 'Incorrect price'), h('div', { class: 'v' }, kes(f.actual)))) : unavailable('Re run evidence unavailable.')),
     h('ol', { class: 'wsteps', id: 'wt' },
       step('01', 'What should happen?', h('p', null, 'The booking platform should display the correct price for the selected room, dates and number of guests.')),
