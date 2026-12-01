@@ -205,3 +205,12 @@ Not a formal evaluation. See `evaluation/pilot/pilot-results.md` (numbers, limit
 ## Formal evaluation (3 runs per arm, 2026-11-30)
 
 See `evaluation/formal/results.md` (numbers, individual runs, limits), `evaluation/formal/protocol-amendment.md`, `evaluation/formal/human-review-findings.md` and `evaluation/formal/portfolio-summary.md`. Summary: equal coverage, detection, diagnosis and false positives in both arms; the structured arm was more consistent (one held-out weekend miss for the plain prompt in one run of three) and cost about 45% more. Three runs: no statistical claim.
+
+## Local interface (read only)
+
+```bash
+npm run qe:ui          # serves http://127.0.0.1:4173/ (set QE_UI_PORT to change the port)
+npm run qe:ui:verify   # 50 checks: server safety, privacy scan of every response, browser pass
+```
+
+A static HTML, CSS and vanilla JavaScript interface over the existing evidence, served by a Node built-in `http` server bound to 127.0.0.1. It has no dependencies, makes no AI calls, runs nothing and writes nothing. Views: Overview, Coverage and Gaps, Generated Tests, Verification, Results, Walkthrough, Architecture; each is bookmarkable by hash. `ui/data.mjs` is the evidence loading layer (allowlisted files, run ids and file names validated against directory listings, every response scrubbed of local paths, e-mail addresses and forbidden names); `ui/server.mjs` is GET only; `ui/public/` is the presentation. Historical evidence is never modified. `evaluation/pilot/review-rerun.json` records the read-only re-run of the two pilot weekend tests used for the walkthrough prices.

@@ -17,7 +17,9 @@
     "qe:freeze": "node qe-accelerator/cli.mjs freeze",
     "qe:analyse": "node qe-accelerator/cli.mjs analyse",
     "qe:gate": "node qe-accelerator/cli.mjs gate",
-    "qe:report": "node qe-accelerator/cli.mjs report"
+    "qe:report": "node qe-accelerator/cli.mjs report",
+    "qe:ui": "node qe-accelerator/ui/server.mjs",
+    "qe:ui:verify": "node qe-accelerator/ui/verify.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.48.0",
