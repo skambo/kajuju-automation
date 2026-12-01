@@ -43,14 +43,14 @@ const kes = (n) => `KES ${Number(n).toLocaleString('en-US')}`;
 const ratio = (n, of) => (n === null || n === undefined ? 'Not recorded' : `${n}/${of}`);
 const unavailable = (text = 'Evidence unavailable for this run.') => h('div', { class: 'empty' }, text);
 const badge = (kind, text) => h('span', { class: `badge ${kind}` }, text);
-const statusBadge = (s) => (s === 'accepted' ? badge('ok', 'Accepted by gate') : s === 'rejected' ? badge('bad', 'Rejected by gate') : badge('neutral', 'Not scored'));
+const statusBadge = (s) => (s === 'accepted' ? badge('ok', 'Accepted by verification') : s === 'rejected' ? badge('bad', 'Rejected by verification') : badge('neutral', 'Not scored'));
 const tierBadge = (t) => badge(t === 'confirmed' ? 'ok' : t === 'inferred' ? 'warn' : 'bad', t[0].toUpperCase() + t.slice(1));
 const runLabel = (r) => `${r.phase === 'pilot' ? 'Pilot' : 'Formal'}, ${r.armName.toLowerCase()}, run ${r.run}`;
-const spread = (s, f) => (s.values.length ? (s.values.length === 1 ? f(s.median) : `${f(s.median)} (${f(s.min)} to ${f(s.max)})`) : 'Not recorded');
+const spread = (s, f) => (s.values.length ? (s.values.length === 1 || s.min === s.max ? f(s.median) : `${f(s.median)} (${f(s.min)} to ${f(s.max)})`) : 'Not recorded');
 
 /* ---------- routing ---------- */
 const NAV = [
-  ['WORKSPACE', [['Overview', 'overview', 'overview'], ['Coverage & Gaps', 'coverage', 'coverage'], ['Generated Tests', 'tests', 'tests'], ['Verification', 'verification', 'verify']]],
+  ['WORKSPACE', [['Overview', 'overview', 'overview'], ['Test Coverage', 'coverage', 'coverage'], ['Generated Tests', 'tests', 'tests'], ['Verification', 'verification', 'verify']]],
   ['EVALUATION', [['Results', 'results', 'results'], ['Walkthrough', 'walkthrough', 'walk']]],
   ['ABOUT', [['Architecture', 'architecture', 'arch']]],
 ];
@@ -76,39 +76,63 @@ function select(label, id, options, value, onchange) {
   return h('label', { class: 'field', for: id }, label, s);
 }
 const header = (title, desc) => [h('h1', { class: 'page-title' }, title), desc ? h('p', { class: 'page-desc' }, desc) : null];
+const WORDS = { 1: 'one', 2: 'two', 3: 'three', 4: 'four' };
+const words = (n) => WORDS[n] ?? String(n);
+const disclosure = (summary, opts, ...kids) => h('details', { class: 'disc', open: !!opts?.open }, h('summary', null, summary), h('div', { class: 'disc-body' }, ...kids));
+const term = (name, text) => h('p', { class: 'term' }, h('strong', null, `${name}. `), text);
 const section = (title, lead, ...kids) => h('section', { class: 'section' }, h('h2', null, title), lead ? h('p', { class: 'lead' }, lead) : null, ...kids);
 
+
 /* ---------- shared pieces ---------- */
+const OUTCOME = {
+  'specific-detect': ['ok', 'Error detected'],
+  'correct-pass': ['ok', 'Test passed'],
+  miss: ['bad', 'Error not detected'],
+  'generic-detect': ['neutral', 'Failed, error not named'],
+  'unspecific-fail': ['neutral', 'Failed for a different error'],
+  'spurious-fail': ['neutral', 'Failed without a matching error'],
+  'error-fail': ['neutral', 'Execution error'],
+  skipped: ['neutral', 'Skipped'],
+};
+
 function faultTable(cells) {
-  const row = (c) => h('tr', null,
-    h('td', null, h('strong', null, c.short)),
-    h('td', null, c.description ?? 'Description not available'),
-    h('td', null, c.expected),
-    h('td', null, c.observed),
-    h('td', null, badge(c.ok ? 'ok' : c.class === 'miss' ? 'bad' : 'warn', c.class === 'specific-detect' ? 'Failed as expected: intended error detected' : c.result)));
+  const row = (c) => {
+    const [kind, label] = OUTCOME[c.class] ?? ['neutral', c.result];
+    return h('tr', null,
+      h('td', null, h('strong', null, c.short)),
+      h('td', null, c.plain ? [h('div', null, `${c.plain}.`), h('div', { class: 'small muted' }, c.description ?? '')] : (c.description ?? 'Description not available')),
+      h('td', null, c.expected),
+      h('td', null, c.observed),
+      h('td', null, badge(kind, label), c.class === 'correct-pass' ? h('div', { class: 'small muted' }, 'Not an error this test checks for.') : null));
+  };
   const part = (title, set, text) => {
     const rows = cells.filter((c) => c.set === set);
-    return h('div', { class: 'section' }, h('h3', null, title), h('p', { class: 'muted small', style: false }, text),
-      h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Fault', 'Description', 'Expected', 'Observed', 'Result'].map((x) => h('th', null, x)))), h('tbody', null, rows.map(row)))));
+    return h('div', { class: 'section' }, h('h3', null, title), h('p', { class: 'muted small' }, text),
+      h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Reference', 'Description', 'Expected test result', 'Recorded test result', 'Test outcome'].map((x) => h('th', null, x)))), h('tbody', null, rows.map(row)))));
   };
   return [
-    part('Development faults', 'dev', 'Used to decide whether a candidate test meets the gate acceptance criteria.'),
-    part('Held out faults', 'heldout', 'Additional scenarios used only to report how well accepted tests generalise. They never decide acceptance.'),
+    part('Development faults', 'dev', 'Simulated errors used to determine whether a generated test meets the acceptance criteria.'),
+    part('Held out faults', 'heldout', 'Additional simulated errors used to assess whether the tests detect errors beyond those used for acceptance. Results against held out faults do not determine whether a generated test is accepted.'),
   ];
 }
 
-function codeBlock(text) {
+function codeBlock(text, line) {
   const wrap = h('div', null);
   const pre = h('pre', { class: 'code', tabindex: '0', 'aria-label': 'Test source code' }, h('code', null, text));
-  const bar = h('div', { class: 'controls', style: false });
+  if (line) { const hl = h('div', { class: 'hl', 'aria-hidden': 'true' }); hl.style.top = `${14 + (line - 1) * 20}px`; pre.append(hl); }
+  const toLine = () => { if (line) pre.scrollTop = Math.max(0, (line - 1) * 20 - 60); };
+  setTimeout(() => { toLine(); pre.closest('details')?.addEventListener('toggle', toLine); }, 0);
+  const bar = h('div', { class: 'actions' });
   if (navigator.clipboard) {
     const btn = h('button', { class: 'btn', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; } catch { btn.textContent = 'Copy not available'; } setTimeout(() => (btn.textContent = 'Copy code'), 1500); } }, 'Copy code');
     bar.append(btn);
-    bar.className = 'actions';
   }
   wrap.append(bar, pre);
+  wrap.toLine = () => setTimeout(toLine, 0);
   return wrap;
 }
+
+const metric = (label, value, desc) => h('div', { class: 'card metric' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'desc' }, desc));
 
 /* ---------- overview ---------- */
 async function overview(main) {
@@ -118,118 +142,122 @@ async function overview(main) {
   const c = wt.rerun?.tests?.find((t) => t.arm === 'C');
   const f = c?.findings?.[0];
   const adults = wt.tests?.C?.searches?.[0]?.split('|')[2];
-  const fs = ov.formalSummary;
+  const T = ov.totalCodes;
   main.append(
     h('section', { class: 'hero' },
       h('div', { class: 'eyebrow' }, 'QUALITY ENGINEERING ACCELERATOR'),
       h('h1', null, 'Improving test coverage and release confidence'),
       h('p', null, 'A quality engineering tool that helps teams identify gaps in their existing automated tests, develop additional tests where needed and verify their effectiveness before adding them to the test suite.'),
-      h('div', { class: 'status-line' }, 'Working proof of concept · Evaluated in a synthetic integration environment'),
+      h('div', { class: 'status-line' }, 'Proof of concept. Evaluated using a simulated booking integration.'),
       h('div', { class: 'actions' }, link('walkthrough', 'Explore walkthrough', 'btn primary'), link('results', 'View evaluation results'))),
     h('section', { class: 'section' },
       h('div', { class: 'grid g4' },
-        metric('Confirmed coverage', `${ov.baselineConfirmed}/${ov.totalCodes} → ${ov.afterConfirmed}/${ov.totalCodes}`, 'Defined error categories with confirmed test coverage.'),
+        metric('Confirmed coverage', `${ov.baselineConfirmed} of ${T} to ${ov.afterConfirmed} of ${T}`, 'Defined error categories with confirmed test coverage.'),
         metric('Previously missed scenarios', String(ov.missedScenarios), 'Weekend pricing and availability errors.'),
-        metric('Formal evaluation', `${ov.formalRuns} runs`, `${ov.formalPerArm} runs for each AI approach.`),
+        metric('Formal evaluation', `${ov.formalRuns} runs`, `${capitalWord(ov.formalPerArm)} runs for each test generation approach.`),
         metric('Recorded AI consumption', `$${ov.consumption.totalUsd.toFixed(2)}`, 'API equivalent cost of the recorded experiment.')),
-      h('p', { class: 'note' }, 'Results relate to the selected synthetic test environment. Recorded AI consumption excludes one unmetered call and does not represent verified additional account charges.')),
+      h('p', { class: 'note' }, 'The results relate to the selected simulated integration. The recorded AI consumption excludes one unmetered call and does not represent verified additional account charges.')),
     h('section', { class: 'section' }, h('div', { class: 'grid g2' },
-      h('div', { class: 'card' }, h('div', { class: 'label' }, 'THE PROBLEM'), h('h3', null, "Identifying what isn't being tested"),
-        h('p', null, 'Engineering teams invest significant time in writing, running and maintaining automated tests. However, passing tests do not necessarily mean that all important business scenarios have been covered.'),
-        h('p', { class: 'muted', style: false }, 'Understanding what is missing, particularly in applications with complex business rules and multiple integrations, can be a time consuming manual exercise. As applications evolve, these gaps can lead to errors reaching production.')),
-      h('div', { class: 'card' }, h('div', { class: 'label' }, 'THE SOLUTION'), h('h3', null, 'Making better use of existing test automation'),
-        h('p', null, 'The Quality Engineering Accelerator examines existing tests against defined business rules and failure scenarios to identify gaps in coverage.'),
-        h('p', null, 'It uses AI to develop additional tests for those gaps and independently checks whether the new tests can detect the intended errors.'),
-        h('p', null, 'Engineers can then review the tests and supporting evidence before incorporating them into their existing automation suite.'),
-        h('p', { class: 'muted' }, 'The objective is to reduce repetitive testing work, improve coverage and help teams make more informed decisions about software quality.')))),
-    section('How it works', "The accelerator builds on an engineering team's existing tests, business requirements and automation tools.",
+      h('div', { class: 'card' }, h('h2', { class: 'card-h' }, "Identifying what isn't being tested"),
+        h('p', null, 'Engineering teams spend considerable time writing and maintaining automated tests. However, passing tests do not necessarily mean that all important business scenarios have been covered.'),
+        h('p', null, 'Identifying missing coverage can be a time consuming exercise, particularly in applications with complex business rules and multiple integrations.')),
+      h('div', { class: 'card' }, h('h2', { class: 'card-h' }, 'Improving existing test automation'),
+        h('p', null, 'The accelerator examines existing tests against defined business rules and failure scenarios to identify missing coverage.'),
+        h('p', null, 'It uses AI to develop additional tests and independently checks whether those tests detect the intended errors.'),
+        h('p', null, 'Engineers can then review the proposed tests and supporting evidence before adding them to their existing test suite.')))),
+    section('How it works', 'The accelerator builds on an engineering team’s existing tests, business requirements and automation tools.',
       h('div', { class: 'steps' }, [
-        ['01', 'Assess existing coverage', 'Understand which defined business scenarios are already being tested.'],
-        ['02', 'Identify gaps', 'Determine which scenarios are missing or have not been adequately verified.'],
-        ['03', 'Develop tests', 'Use AI to create additional automated tests for the identified gaps.'],
-        ['04', 'Verify effectiveness', 'Check that the new tests pass when the system works correctly and detect the intended errors when something goes wrong.'],
-        ['05', 'Review and adopt', 'Provide engineers with the proposed tests and supporting evidence for review before adoption.'],
+        ['01', 'Assess existing coverage', 'Understand what is already being tested.'],
+        ['02', 'Identify gaps', 'Determine which business scenarios need additional testing.'],
+        ['03', 'Develop tests', 'Use AI to create automated tests for the identified gaps.'],
+        ['04', 'Verify tests', 'Check whether the tests detect the intended errors.'],
+        ['05', 'Review and adopt', 'Allow engineers to review the tests and decide which ones to include in their automation suite.'],
       ].map(([n, t, d], i) => h('div', { class: 'step' }, h('div', { class: 'num' }, n), h('h3', null, t), h('p', null, d), i < 4 ? h('span', { class: 'sr' }, 'then') : null))),
       h('p', { class: 'note' }, 'Engineers remain responsible for deciding which tests are appropriate for their application. The accelerator provides evidence to support that decision.')),
-    section('See it in action', 'A missed pricing error in a simulated hotel booking integration.',
-      f ? h('div', { class: 'grid g2' },
-        h('div', { class: 'card' }, h('div', { class: 'label' }, 'THE SCENARIO'), h('h3', null, f.room), h('p', { class: 'muted' }, `Weekend stay · ${adults ?? 2} adults`),
-          h('div', { class: 'grid g2', style: false }, h('div', { class: 'price ok' }, h('div', { class: 'label' }, 'Expected price'), h('div', { class: 'v' }, kes(f.expected))), h('div', { class: 'price bad' }, h('div', { class: 'label' }, 'Incorrect price'), h('div', { class: 'v' }, kes(f.actual)))),
-          h('p', { class: 'note' }, `The existing weekend test searches for ${wt.weekend3?.adults ?? 3} adults. This room accommodates only ${wt.gtrMaxOccupancy ?? 2}, so the affected offer never appears in that search. The existing tests pass even though a pricing error exists.`)),
-        h('div', { class: 'card' }, h('div', { class: 'label' }, 'WHAT THE ACCELERATOR DID'),
-          h('ol', { class: 'list', style: false }, ['Identified that the existing tests missed the affected scenario.', 'Identified the missing weekend search for two adults.', 'Used AI to generate a targeted automated test.', 'Independently verified that the test passes when the price is correct and fails when the price is wrong.'].map((t, i) => h('li', null, h('span', { class: 'label' }, `0${i + 1}`), t))),
-          h('p', null, h('strong', null, 'Gate verdict: '), badge(wt.tests?.C?.status === 'accepted' ? 'ok' : 'neutral', wt.tests?.C?.status === 'accepted' ? 'Accepted' : 'Not available')),
-          h('p', { class: 'note' }, 'Gate acceptance confirms behaviour against the selected faults. Human approval remains a separate step.'),
-          h('div', { class: 'actions' }, link('walkthrough', 'Explore full walkthrough', 'btn primary')))) : unavailable('Walkthrough evidence is not available.')),
-    section('What has been demonstrated', 'The accelerator was evaluated using a simulated hotel booking integration.',
-      h('div', { class: 'card' },
-        h('ul', { class: 'list' }, [
-          `Improved confirmed coverage from ${ov.baselineConfirmed} out of ${ov.totalCodes} defined error categories to ${ov.afterConfirmed} out of ${ov.totalCodes}.`,
-          'Generated tests that detected previously missed pricing and availability errors.',
-          'Independently verified AI generated tests against healthy and faulty system behaviour.',
-          'Compared simple AI prompting with a more structured AI workflow.',
-          'Produced reviewable evidence explaining why tests were accepted or rejected.',
-        ].map((t) => h('li', null, icon('check'), t))),
-        h('div', { class: 'callout neutral', style: false }, h('p', null, `The structured approach produced more consistent test designs across three formal runs. The simpler approach was less expensive and achieved comparable overall coverage. It exposed the held out weekend availability fault in ${fs.heldoutBlindSpot.B} of ${fs.heldoutBlindSpot.n} runs, compared with ${fs.heldoutBlindSpot.C} of ${fs.heldoutBlindSpot.n} for the structured approach.`), h('p', { class: 'small muted' }, 'Neither approach was demonstrated to discover gaps independently. Gap identification was performed by the deterministic analysis.')),
-        h('div', { class: 'actions' }, link('results', 'View evaluation results')))),
-    section('Built with existing engineering tools', null, h('p', { class: 'muted' }, 'Node.js · TypeScript · Playwright · Claude Code')),
-    section('Benefits for engineering teams', 'The accelerator is designed to help engineering teams improve the effectiveness of their existing testing processes without unnecessarily increasing their workload.',
-      h('div', { class: 'grid g2' }, [
+    section('Example: Incorrect room pricing', null,
+      f ? h('div', { class: 'card' },
+        h('p', { class: 'muted' }, `${f.room}. Weekend booking for ${words(Number(adults ?? 2))} adults.`),
+        h('div', { class: 'grid g2' }, h('div', { class: 'price ok' }, h('div', { class: 'label' }, 'Expected price'), h('div', { class: 'v' }, kes(f.expected))), h('div', { class: 'price bad' }, h('div', { class: 'label' }, 'Incorrect price'), h('div', { class: 'v' }, kes(f.actual)))),
+        h('p', null, `The existing weekend test searches for ${words(wt.weekend3?.adults ?? 3)} adults, but the affected room accommodates only ${words(wt.gtrMaxOccupancy ?? 2)}. As a result, the incorrect price is never checked.`),
+        h('p', null, 'The accelerator identified the missing scenario, generated an additional test and verified that it detected the pricing error.'),
+        h('div', { class: 'actions' }, link('walkthrough', 'Explore example', 'btn primary'))) : unavailable('Walkthrough evidence is not available.')),
+    section('What the evaluation demonstrated', null, h('div', { class: 'card' },
+      h('p', null, 'The accelerator was evaluated using a simulated booking integration. Both test generation approaches improved confirmed coverage and detected errors that the existing tests missed.'),
+      h('p', null, 'The structured approach produced more consistent results across the three formal runs. The simple prompt was less expensive and explored a wider range of scenarios.'),
+      h('div', { class: 'actions' }, link('results', 'View evaluation results')))),
+    section('Benefits for engineering teams', null,
+      h('div', { class: 'grid g4' }, [
         ['Less repetitive testing work', 'Reduce the manual effort involved in developing additional automated tests.'],
         ['Improved test coverage', 'Address missing coverage of important business rules and failure scenarios.'],
         ['Earlier defect detection', 'Help identify potential errors before they reach production.'],
         ['Better informed release decisions', 'Provide engineers with evidence of what has been tested and what remains unverified.'],
       ].map(([t, d]) => h('div', { class: 'card' }, h('h3', null, t), h('p', { class: 'muted small' }, d)))),
-      h('p', { class: 'note' }, 'These are intended benefits. Engineering time savings, production impact and applicability across different products have yet to be measured.')),
-    section('Current scope and limitations', null, h('div', { class: 'callout' },
-      h('p', null, 'This is a working proof of concept, evaluated against a simulated integration rather than a live production system.'),
-      h('p', { class: 'muted' }, 'Further work would be required to establish:'),
-      h('ul', null, ['How easily it can be adapted to other applications.', 'How much engineering and review time it can save.', 'How it performs with larger, more complex test suites.', 'How it integrates with existing tools such as Jira, Testmo and CI/CD pipelines.'].map((t) => h('li', null, t))),
-      h('p', null, 'The objective is not to replace quality engineers, but to give them better tools to make informed testing decisions.'))));
+      h('p', { class: 'note' }, 'These are intended benefits. Engineering time savings and production impact have not yet been measured.')),
+    section('Technology', null, h('div', { class: 'card' }, h('dl', { class: 'kv' }, TECH.flatMap(([n, d]) => [h('dt', null, n), h('dd', null, d)])))),
+    section('Current scope', null, h('div', { class: 'card' },
+      h('p', null, 'This proof of concept was evaluated using one simulated integration. The evaluation demonstrates improvements in confirmed test coverage.'),
+      h('p', null, 'Engineering time savings, production impact and applicability to other products have not yet been established.'))));
 }
-const metric = (label, value, desc) => h('div', { class: 'card metric' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'desc' }, desc));
+const capitalWord = (n) => { const w = words(n); return w[0].toUpperCase() + w.slice(1); };
+const TECH = [['Node.js', 'Runs the accelerator and local web server.'], ['TypeScript', 'Implements the automated tests and simulated integration.'], ['Playwright', 'Executes the automated tests.'], ['Claude Code', 'Generates candidate tests for identified coverage gaps.'], ['JSON', 'Stores structured results and verification evidence.'], ['Git', 'Provides version control and records changes.'], ['HTML, CSS and JavaScript', 'Provide the interface for exploring results.']];
 
 /* ---------- coverage ---------- */
 async function coverage(main, q) {
   const cv = await api('/api/coverage');
-  if (!cv) return main.append(...header('Coverage & Gaps'), unavailable('Coverage evidence is not available.'));
+  if (!cv) return main.append(...header('Test Coverage'), unavailable('Coverage evidence is not available.'));
   const runId = q.get('run') ?? 'formal-C-1';
   const code = q.get('code') ?? cv.codes.find((c) => c.baseline.dev !== 'confirmed')?.code ?? cv.codes[0].code;
   const sel = cv.codes.find((c) => c.code === code) ?? cv.codes[0];
   const set = (k, v) => go('coverage', { run: runId, code, [k]: v });
-  const row = (c) => {
-    const after = c.byRun[runId]?.dev;
-    return h('tr', { class: `click ${c.code === sel.code ? 'sel' : ''}`, tabindex: '0', onclick: () => set('code', c.code), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set('code', c.code); } } },
-      h('td', null, h('span', { class: 'inline-code' }, c.code)), h('td', null, tierBadge(c.baseline.dev)), h('td', null, after ? tierBadge(after) : badge('neutral', 'Not available')),
-      h('td', null, !after ? '' : c.baseline.dev === after ? badge('neutral', 'Unchanged') : badge('ok', 'Improved')));
-  };
+  const total = cv.counts.total;
+  const afterCount = cv.codes.filter((c) => c.byRun[runId]?.dev === 'confirmed').length;
   const blind = cv.blindSpot;
   const demo = cv.demonstrations.find((d) => d.fault?.startsWith('F08'));
   const runOpts = cv.runs.map((r) => [r.id, runLabel(r)]);
-  main.append(...header('Coverage & Gaps', 'Understand which defined error scenarios are covered by existing tests and where additional testing is needed.'),
-    h('div', { class: 'grid g4', style: false, id: 'cov-counts' }, metric('Confirmed', String(cv.counts.confirmed), `of ${cv.counts.total} error categories in the existing tests`), metric('Inferred', String(cv.counts.inferred), 'Detected only generically'), metric('Missing', String(cv.counts.missing), 'No existing test fails under such a fault')),
-    h('div', { class: 'controls' }, select('Compare with run', 'run', runOpts, runId, (v) => set('run', v))),
-    h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Finding code', 'Existing tests', 'Selected run', 'Change'].map((x) => h('th', null, x)))), h('tbody', null, cv.codes.map(row)))),
-    section('Selected finding', null, h('div', { class: 'grid g2' },
-      h('div', { class: 'card' }, h('h3', null, sel.code), h('p', null, sel.text ?? 'Description not available.'),
+  const row = (c) => {
+    const after = c.byRun[runId]?.dev;
+    return h('tr', { class: `click ${c.code === sel.code ? 'sel' : ''}`, tabindex: '0', onclick: () => set('code', c.code), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set('code', c.code); } } },
+      h('td', null, h('strong', null, c.name ?? c.code), h('div', { class: 'small muted' }, h('span', { class: 'inline-code' }, c.code))), h('td', null, tierBadge(c.baseline.dev)), h('td', null, after ? tierBadge(after) : badge('neutral', 'Not available')));
+  };
+  main.append(...header('Test Coverage', 'See which types of errors the existing tests detect and where additional testing is needed.'),
+    h('div', { class: 'grid g2 section', id: 'cov-counts' },
+      metric('Existing tests', `${cv.counts.confirmed} of ${total} confirmed`, 'Defined error categories with confirmed coverage.'),
+      metric('With generated tests', `${afterCount} of ${total} confirmed`, `Selected evaluation: ${runLabel(cv.runs.find((r) => r.id === runId) ?? cv.runs[0])}.`)),
+    h('p', { class: 'note' }, 'These results relate to the seven error categories defined for this integration. They do not represent complete application coverage.'),
+    h('div', { class: 'controls' }, select('Select evaluation', 'run', runOpts, runId, (v) => set('run', v))),
+    h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, ['Business scenario', 'Existing tests', 'With generated tests'].map((x) => h('th', null, x)))), h('tbody', null, cv.codes.map(row)))),
+    disclosure('Coverage definitions', null,
+      term('Confirmed coverage', 'A test has demonstrated that it detects the specified type of error.'),
+      term('Inferred coverage', 'Existing tests suggest that an error may be detected, but specific coverage of that error category has not been confirmed.'),
+      term('Missing coverage', 'A relevant scenario is not exercised by the existing tests.'),
+      h('p', { class: 'small muted' }, 'In the coverage matrix, an error category is marked missing only when no test fails under a simulated error of that category. A scenario that no test exercises is reported separately, as an identified coverage gap.'),
+      term('Property Management System (PMS)', 'The system responsible for managing property rates, room inventory and availability.'),
+      term('Online Travel Agency (OTA)', 'An online booking platform through which customers can search for and reserve accommodation.')),
+    section(`Selected scenario: ${sel.name ?? sel.code}`, null, h('div', { class: 'grid g2' },
+      h('div', { class: 'card' }, h('p', null, sel.text ?? 'Description not available.'),
         h('dl', { class: 'kv' },
           h('dt', null, 'Existing tests'), h('dd', null, tierBadge(sel.baseline.dev)),
-          h('dt', null, 'Existing test behaviour'), h('dd', null, sel.baseline.confirmedBy.length || sel.baseline.inferredBy.length ? [...sel.baseline.confirmedBy.map((t) => `Confirmed by: ${t.test}`), ...sel.baseline.inferredBy.map((t) => `Detects it generically, never names the error: ${t.test}`)].map((t) => h('div', null, t)) : 'No existing test is affected.'),
+          h('dt', null, 'With generated tests'), h('dd', null, sel.byRun[runId] ? tierBadge(sel.byRun[runId].dev) : badge('neutral', 'Not available')),
+          h('dt', null, 'Existing test behaviour'), h('dd', null, sel.baseline.confirmedBy.length || sel.baseline.inferredBy.length ? [...sel.baseline.confirmedBy.map((t) => `Confirmed by: ${t.test}`), ...sel.baseline.inferredBy.map((t) => `Detects it generically, never names the error: ${t.test}`)].map((t) => h('div', null, t)) : 'No existing test is affected.'))),
+      h('div', { class: 'card' }, h('h3', null, 'Related tests and verification evidence'),
+        h('p', { class: 'small muted' }, 'Open the generated tests for this scenario in the selected evaluation, or the verification results for that evaluation.'),
+        h('div', { class: 'actions' }, link('tests', 'Related generated tests', 'btn', { phase: runId.split('-')[0], arm: runId.split('-')[1], run: runId.split('-')[2], code: sel.code }), link('verification', 'Verification evidence', 'btn', { run: runId })))),
+      disclosure('Technical details', null,
+        h('dl', { class: 'kv' },
+          h('dt', null, 'Finding code'), h('dd', null, h('span', { class: 'inline-code' }, sel.code)),
           h('dt', null, 'Identified gap'), h('dd', null, sel.gap ? `${sel.gap.id}, ${sel.gap.kind.replaceAll('-', ' ')}` : 'No gap recorded: already confirmed.'),
-          h('dt', null, 'Related faults'), h('dd', null, sel.faults.length ? sel.faults.map((f) => h('div', null, `${f.short} (${f.set === 'dev' ? 'development' : 'held out'}): ${f.description}`)) : 'None'))),
-      h('div', { class: 'card' }, h('h3', null, 'Associated scenarios'),
-        sel.gap ? Object.entries(sel.gap.searchesThatExposeIt).map(([f, ss]) => h('div', null, h('p', { class: 'small' }, h('strong', null, f.split('-')[0]), ' exposed by: ', ss.map(searchLabel).join('; ')))) : h('p', { class: 'muted small' }, 'No scenario gap recorded for this finding.'),
-        h('div', { class: 'actions' }, link('tests', 'Related generated tests', 'btn', { phase: runId.split('-')[0], arm: runId.split('-')[1], run: runId.split('-')[2], code: sel.code }), link('verification', 'Verification evidence', 'btn', { run: runId }))))),
-    section('Weekend occupancy blind spot', 'A practical example of coverage that looks complete but is not.',
-      h('div', { class: 'callout warn' }, h('p', null, blind ? 'The contract weekend search is for three adults. The Garden Twin Room sleeps two, so it is never offered on that search. A fault that affects that room only on weekend stays cannot be seen by the existing tests, and the clean result is correct, not a checker defect. The missing search is a weekend stay for two adults.' : 'Blind spot evidence is not available.'),
-        demo ? h('ul', null, demo.searches.map((s) => h('li', null, `${searchLabel(s.search)}: ${s.reading}`))) : null)),
-    section('Coverage terminology', null, h('div', { class: 'grid g2' },
-      h('div', { class: 'card' }, h('h3', null, 'Confirmed coverage'), h('p', { class: 'small muted' }, 'A test tagged with the error code fails under an injected fault that produces that error, and the independent model agrees. Detection and diagnosis are both demonstrated.')),
-      h('div', { class: 'card' }, h('h3', null, 'Inferred coverage'), h('p', { class: 'small muted' }, 'A test fails under such a fault, but it never states which error it checks, so specific detection is not demonstrated.')),
-      h('div', { class: 'card' }, h('h3', null, 'Missing coverage'), h('p', { class: 'small muted' }, 'No test fails under a fault that produces the error, so such an error would go undetected. Separately, a scenario can be unexercised: the affected offer is never requested by any test.')))));
+          h('dt', null, 'Related faults'), h('dd', null, sel.faults.length ? sel.faults.map((x) => h('div', null, `${x.short} (${x.set === 'dev' ? 'development' : 'held out'}): ${x.description}`)) : 'None'),
+          h('dt', null, 'Scenarios that expose it'), h('dd', null, sel.gap ? Object.entries(sel.gap.searchesThatExposeIt).map(([x, ss]) => h('div', null, `${x.split('-')[0]} exposed by: ${ss.map(searchLabel).join('; ')}`)) : 'No scenario gap recorded for this scenario.')),
+        term('Finding code', 'A reference used to identify a particular type of discrepancy reported by the automated checker.'))),
+    section('Identified coverage gap', null, h('div', { class: 'card' },
+      h('h3', null, 'Missing weekend pricing and availability tests'),
+      blind ? [h('p', null, 'The existing weekend test searches for three adults. The Garden Twin Room accommodates only two adults, so its weekend pricing and availability are not checked by that test.'), h('p', null, 'An additional search for two adults is needed to test these scenarios.')] : unavailable('Coverage gap evidence is not available.'),
+      demo ? disclosure('Supporting evidence', null, h('ul', null, demo.searches.map((s) => h('li', null, `${searchLabel(s.search)}: ${s.reading}`)))) : null,
+      h('div', { class: 'actions' }, link('tests', 'View generated tests', 'btn', { phase: 'formal' }), link('verification', 'View verification evidence', 'btn', { run: runId }), link('walkthrough', 'View walkthrough', 'btn primary')))));
 }
 
 /* ---------- generated tests ---------- */
+const RESULT_OPTS = [['all', 'All'], ['accepted', 'Accepted by verification'], ['rejected', 'Rejected by verification']];
 async function tests(main, q) {
   const runs = (await api('/api/runs')) ?? [];
   const f = { phase: q.get('phase') ?? 'formal', arm: q.get('arm') ?? 'all', run: q.get('run') ?? 'all', status: q.get('status') ?? 'all', code: q.get('code') ?? 'all' };
@@ -241,44 +269,82 @@ async function tests(main, q) {
   const shown = all.filter((t) => (f.status === 'all' || t.status === f.status) && (f.code === 'all' || t.covers.includes(f.code)));
   const id = (t) => `${t.runKey}|${t.file}|${t.key}`;
   const selected = shown.find((t) => id(t) === q.get('t')) ?? shown[0];
-  const tab = q.get('tab') ?? 'source';
-  main.append(...header('Generated Tests', 'Inspect AI generated candidate tests and the evidence supporting their acceptance or rejection.'),
+  const tab = q.get('tab') ?? 'summary';
+  const cv = await api('/api/coverage');
+  const nameOf = (c) => cv?.codes.find((x) => x.code === c)?.name ?? c;
+  const count = (s) => shown.filter((t) => t.status === s).length;
+  main.append(...header('Generated Tests', 'Review the additional automated tests and see which ones detected the intended errors.'),
+    h('div', { class: 'grid g3 section', id: 'gt-counts' }, metric('Candidate tests', String(shown.length), 'Shown for the selected filters.'), metric('Accepted by verification', String(count('accepted')), 'Met the automated acceptance criteria.'), metric('Rejected by verification', String(count('rejected')), 'Did not meet the automated acceptance criteria.')),
     h('div', { class: 'controls' },
-      select('Evaluation', 'f-phase', [['all', 'All'], ['pilot', 'Pilot'], ['formal', 'Formal']], f.phase, (v) => set('phase', v)),
-      select('Approach', 'f-arm', [['all', 'All'], ['B', 'Simple prompt'], ['C', 'Structured workflow']], f.arm, (v) => set('arm', v)),
-      select('Run', 'f-run', [['all', 'All'], ['1', '1'], ['2', '2'], ['3', '3']], f.run, (v) => set('run', v)),
-      select('Status', 'f-status', [['all', 'All'], ['accepted', 'Accepted'], ['rejected', 'Rejected']], f.status, (v) => set('status', v)),
-      select('Finding', 'f-code', [['all', 'All'], ...codes.map((c) => [c, c])], f.code, (v) => set('code', v))),
-    h('p', { class: 'muted small' }, `${shown.length} tests shown from ${chosen.length} runs.`),
+      select('Evaluation', 'f-phase', [['all', 'All'], ['pilot', 'Pilot'], ['formal', 'Formal evaluation']], f.phase, (v) => set('phase', v)),
+      select('Approach', 'f-arm', [['all', 'All'], ['B', 'Simple prompt'], ['C', 'Structured prompt']], f.arm, (v) => set('arm', v)),
+      select('Verification result', 'f-status', RESULT_OPTS, f.status, (v) => set('status', v))),
+    disclosure('Additional filters', { open: f.run !== 'all' || f.code !== 'all' },
+      h('div', { class: 'controls tight' },
+        select('Run number', 'f-run', [['all', 'All'], ['1', '1'], ['2', '2'], ['3', '3']], f.run, (v) => set('run', v)),
+        select('Error category', 'f-code', [['all', 'All'], ...codes.map((c) => [c, nameOf(c)])], f.code, (v) => set('code', v))),
+      term('Simple prompt', 'The AI receives instructions to generate automated tests for identified coverage gaps.'),
+      term('Structured prompt', 'The AI receives additional coverage information, structured instructions and a defined format for returning its proposed tests.')),
+    h('p', { class: 'muted small spaced' }, `${shown.length} tests shown from ${chosen.length} runs.`),
     shown.length ? h('div', { class: 'split' },
       h('div', { class: 'listbox', 'aria-label': 'Tests' }, shown.map((t) => h('button', { class: 'item', type: 'button', 'aria-current': t === selected ? 'true' : 'false', onclick: () => go('tests', { ...Object.fromEntries(q), t: id(t) }) },
-        h('span', { class: 't' }, t.title.length > 90 ? `${t.title.slice(0, 90)}…` : t.title), h('span', { class: 'm' }, statusBadge(t.status), t.covers.map((c) => h('span', { class: 'inline-code' }, c)), h('span', null, `${runLabel(t.runMeta)}`))))),
+        h('span', { class: 't' }, shortTitle(t)), h('span', { class: 'm' }, t.scenario && t.displayTitle ? h('span', null, t.scenario) : (t.scenario ? h('span', null, t.scenario) : null), h('span', null, t.runMeta.armName), statusBadge(t.status))))),
       await testDetail(selected, tab, (k) => go('tests', { ...Object.fromEntries(q), t: id(selected), tab: k })))
       : unavailable('No tests match these filters.'));
 }
+const shortTitle = (t) => { const x = t.displayTitle ?? t.title; return x.length > 90 ? `${x.slice(0, 90)}…` : x; };
+
+/** The sentence about the seven night style rejection is used only where the recorded cells support it. */
+function rejectionExplanation(t) {
+  const heldDetect = t.cells.some((c) => c.set === 'heldout' && c.short === 'H08' && c.class === 'specific-detect');
+  const devMiss = t.cells.some((c) => c.set === 'dev' && c.expected === 'Fail' && c.class !== 'specific-detect') || t.reasons.some((r) => /never fails/.test(r));
+  return t.status === 'rejected' && heldDetect && devMiss;
+}
+
+function summaryPanel(t) {
+  const intended = (set) => t.cells.filter((c) => c.set === set && c.expected === 'Fail');
+  const resp = (set) => { const i = intended(set); if (!i.length) return 'Not applicable'; const d = i.filter((c) => c.class === 'specific-detect').length; return d === i.length ? `Error detected (${d} of ${i.length})` : d ? `Error detected in ${d} of ${i.length}` : `Error not detected (0 of ${i.length})`; };
+  const noun = t.scenarioNoun ?? 'simulated';
+  const healthy = t.healthy === 'pass' ? 'Test passed' : t.key.startsWith('static:') ? 'Not run' : 'Test did not pass';
+  const dev = intended('dev');
+  let reason;
+  if (t.status === 'accepted') reason = `The test passed when the system was working correctly and detected the simulated ${noun} ${dev.length > 1 ? 'errors it was designed to find' : 'error'}.`;
+  else if (rejectionExplanation(t)) reason = ['The test did not detect an error used by the automated acceptance criteria. However, it detected an additional weekend availability error reserved for evaluation.', 'The test was therefore rejected under the current acceptance rules, although it may still provide useful coverage.'];
+  else reason = t.reasons.length ? t.reasons.join('; ') : 'No reason recorded.';
+  return h('div', null,
+    h('dl', { class: 'kv' },
+      h('dt', null, 'What the test checks'), h('dd', null, t.description ?? 'Description not available for this test.'),
+      h('dt', null, 'Business scenario'), h('dd', null, t.scenario ?? 'Not recorded'),
+      h('dt', null, 'Correct system behaviour'), h('dd', null, badge(t.healthy === 'pass' ? 'ok' : 'bad', healthy)),
+      h('dt', null, 'Response to simulated errors'), h('dd', null, h('div', null, `Development faults: ${resp('dev')}`), h('div', null, `Held out faults: ${resp('heldout')}`)),
+      h('dt', null, 'Verification result'), h('dd', null, statusBadge(t.status)),
+      h('dt', null, t.status === 'accepted' ? 'Reason for acceptance' : 'Reason for rejection'), h('dd', null, Array.isArray(reason) ? reason.map((x) => h('p', null, x)) : reason),
+      h('dt', null, 'Engineering approval'), h('dd', null, 'Not recorded')),
+    t.status === 'rejected' && rejectionExplanation(t) && t.reasons.length ? h('p', { class: 'small muted' }, `Recorded reason: ${t.reasons.join('; ')}`) : null);
+}
 
 async function testDetail(t, tab, setTab) {
-  const tabs = h('div', { class: 'tabs', role: 'tablist' }, [['source', 'Source'], ['evidence', 'Evidence'], ['details', 'Details']].map(([k, l]) => h('button', { class: 'tab', role: 'tab', type: 'button', 'aria-selected': String(tab === k), onclick: () => setTab(k), onkeydown: (e) => { const order = ['source', 'evidence', 'details']; const i = order.indexOf(tab); if (e.key === 'ArrowRight') setTab(order[(i + 1) % 3]); if (e.key === 'ArrowLeft') setTab(order[(i + 2) % 3]); } }, l)));
+  const order = ['summary', 'source', 'details'];
+  const tabs = h('div', { class: 'tabs', role: 'tablist' }, [['summary', 'Summary'], ['source', 'Source code'], ['details', 'Technical details']].map(([k, l]) => h('button', { class: 'tab', role: 'tab', type: 'button', 'aria-selected': String(tab === k), onclick: () => setTab(k), onkeydown: (e) => { const i = order.indexOf(tab); if (e.key === 'ArrowRight') setTab(order[(i + 1) % 3]); if (e.key === 'ArrowLeft') setTab(order[(i + 2) % 3]); } }, l)));
   const body = h('div', { role: 'tabpanel' });
   if (tab === 'source') {
     const text = t.key.startsWith('static:') || !t.file ? null : await api(`/api/runs/${t.runKey}/source?file=${encodeURIComponent(t.file)}`);
-    body.append(...(text ? [h('p', { class: 'small muted' }, `File ${t.file}. The selected test starts at line ${t.line ?? 'unknown'}. Rejected tests keep their source for review.`), codeBlock(text)] : [unavailable('Source unavailable for this run.')]));
-  } else if (tab === 'evidence') {
-    body.append(...(t.cells.length ? [h('p', null, h('strong', null, 'Healthy system: '), t.healthy === 'pass' ? badge('ok', 'Passed') : badge('bad', String(t.healthy))), t.reasons.length ? h('div', { class: 'callout warn' }, h('strong', null, 'Gate reasons: '), t.reasons.join('; ')) : null, ...faultTable(t.cells)].filter(Boolean) : [unavailable('Verification evidence unavailable for this test.')]));
-  } else {
+    body.append(...(text ? [h('p', { class: 'small muted' }, `Complete file ${t.file}. The selected test starts at line ${t.line ?? 'unknown'} and is highlighted. Rejected tests keep their source for review.`), codeBlock(text, t.line), term('Test assertion', 'A check within an automated test that compares actual behaviour with the expected behaviour.')] : [unavailable('Source unavailable for this test.')]));
+  } else if (tab === 'details') {
     body.append(h('dl', { class: 'kv' },
-      h('dt', null, 'Test name'), h('dd', null, t.title),
+      h('dt', null, 'Original test name'), h('dd', null, t.title),
       h('dt', null, 'Finding code'), h('dd', null, t.covers.length ? t.covers.join(', ') : 'None declared'),
       h('dt', null, 'Generation approach'), h('dd', null, t.runMeta.armName),
       h('dt', null, 'Evaluation run'), h('dd', null, runLabel(t.runMeta)),
-      h('dt', null, 'Gate verdict'), h('dd', null, statusBadge(t.status)),
-      h('dt', null, 'Gate reason'), h('dd', null, t.reasons.length ? t.reasons.join('; ') : t.status === 'accepted' ? 'All acceptance criteria met.' : 'Not recorded'),
-      h('dt', null, 'Human review'), h('dd', null, t.humanReview),
+      h('dt', null, 'Verification result'), h('dd', null, statusBadge(t.status)),
+      h('dt', null, 'Recorded reason'), h('dd', null, t.reasons.length ? t.reasons.join('; ') : t.status === 'accepted' ? 'All acceptance criteria met.' : 'Not recorded'),
+      h('dt', null, 'Review note'), h('dd', null, t.humanReview),
       h('dt', null, 'Search requests'), h('dd', null, `${t.searchCount}${t.searchCount ? '' : ' (none recorded)'}`),
       h('dt', null, 'Searches'), h('dd', null, t.searches.length ? t.searches.map((s) => h('div', null, searchLabel(s))) : 'Not recorded'),
-      h('dt', null, 'Manifest claims'), h('dd', null, t.manifest === undefined ? 'Evidence unavailable for this run.' : t.manifest === null ? 'No manifest claim matches this test.' : [h('div', null, `Gap: ${t.manifest.gapId}`), h('div', null, t.manifest.rationale)])));
-  }
-  return h('div', { class: 'card' }, h('h3', null, t.title), h('p', { class: 'small muted' }, `${t.covers.join(', ') || 'No code declared'} · ${t.runMeta.armName} · ${runLabel(t.runMeta)}`), h('p', null, statusBadge(t.status), ' ', badge('neutral', 'Human review: not inferred from gate result')), tabs, body);
+      h('dt', null, 'Manifest claims'), h('dd', null, t.manifest === undefined ? 'Evidence unavailable for this run.' : t.manifest === null ? 'No manifest claim matches this test.' : [h('div', null, `Gap: ${t.manifest.gapId}`), h('div', null, t.manifest.rationale)])),
+      ...(t.cells.length ? faultTable(t.cells) : [unavailable('Verification evidence unavailable for this test.')]));
+  } else body.append(summaryPanel(t));
+  return h('div', { class: 'card' }, h('h3', null, t.displayTitle ?? t.title), h('p', { class: 'small muted' }, [t.scenario, t.runMeta.armName, runLabel(t.runMeta)].filter(Boolean).join('. ')), h('p', null, statusBadge(t.status)), tabs, body);
 }
 
 /* ---------- verification ---------- */
@@ -290,160 +356,232 @@ async function verification(main, q) {
   const def = gen.find((t) => t.status === 'accepted' && t.cells.some((c) => c.short === 'F08' && c.class === 'specific-detect'))?.key ?? gen[0]?.key;
   const t = gen.find((x) => x.key === (q.get('test') ?? def)) ?? gen[0];
   const ex = await api('/api/runs/formal-B-1/verification');
-  main.append(...header('Independent Verification', 'See how candidate tests behave when the system is working correctly and when known errors are deliberately introduced.'),
-    h('div', { class: 'callout info' }, h('p', null, 'A useful test should pass when the system behaves correctly and detect the error it is intended to catch.'), h('p', { class: 'small' }, 'The accelerator checks candidate tests against a healthy simulator and selected injected faults before accepting them.')),
+  const nm = (x) => x.displayTitle ?? x.title;
+  main.append(...header('Test Verification', 'Check whether the generated tests detect the errors they were designed to find.'),
+    h('div', { class: 'card' },
+      h('p', null, 'A useful automated test should pass when the system behaves correctly and fail when the error it checks for occurs.'),
+      h('p', null, 'To assess each generated test, the accelerator runs it against a correctly functioning system and a system containing deliberately introduced errors.'),
+      h('p', null, 'This technique is known as fault injection.'),
+      h('p', { class: 'small muted' }, 'Fault injection: deliberately introducing an error into a controlled test environment to check whether an automated test detects it. Verification gate: a set of automated checks that determines whether a generated test meets the acceptance criteria.')),
     h('div', { class: 'controls' },
-      select('Select run', 'v-run', runs.map((r) => [r.id, runLabel(r)]), runId, (x) => go('verification', { run: x })),
-      select('Select test', 'v-test', gen.map((x) => [x.key, `${x.title.length > 70 ? `${x.title.slice(0, 70)}…` : x.title} (${x.status})`]), t?.key, (x) => go('verification', { run: runId, test: x }))),
+      select('Select evaluation', 'v-run', runs.map((r) => [r.id, runLabel(r)]), runId, (x) => go('verification', { run: x })),
+      select('Select test', 'v-test', gen.map((x) => [x.key, `${nm(x).length > 70 ? `${nm(x).slice(0, 70)}…` : nm(x)} (${x.status === 'accepted' ? 'Accepted' : x.status === 'rejected' ? 'Rejected' : 'Not scored'})`]), t?.key, (x) => go('verification', { run: runId, test: x }))),
     ...(t ? [
-      h('div', { class: 'grid g2' }, h('div', { class: 'card' }, h('div', { class: 'label' }, 'HEALTHY SYSTEM'), h('h3', null, t.healthy === 'pass' ? 'Passed' : String(t.healthy))), h('div', { class: 'card' }, h('div', { class: 'label' }, 'GATE VERDICT'), h('h3', null, t.status === 'accepted' ? 'Accepted' : t.status === 'rejected' ? 'Rejected' : 'Not scored'), t.reasons.length ? h('p', { class: 'small muted' }, t.reasons.join('; ')) : null)),
-      h('p', { class: 'note' }, 'Reading the tables: an injected fault that makes a test fail is a successful verification when the test is meant to catch it. The result column says what happened, not whether the test is broken.'),
-      ...faultTable(t.cells)] : [unavailable('No generated tests are recorded for this run.')]),
-    section('Gate decision and supporting evidence', null, h('div', { class: 'card' },
+      h('div', { class: 'grid g2' },
+        h('div', { class: 'card' }, h('div', { class: 'label' }, 'Correct system behaviour'), h('h3', null, t.healthy === 'pass' ? 'Test passed' : 'Test did not pass'), h('p', { class: 'small muted' }, t.healthy === 'pass' ? 'The test did not report an error when the system was working correctly.' : 'The test reported an error when the system was working correctly.')),
+        h('div', { class: 'card' }, h('div', { class: 'label' }, 'Verification result'), h('h3', null, t.status === 'accepted' ? 'Accepted' : t.status === 'rejected' ? 'Rejected' : 'Not scored'),
+          h('p', { class: 'small muted' }, t.status === 'accepted' ? 'The generated test met the automated acceptance criteria.' : t.status === 'rejected' ? 'The generated test did not meet the automated acceptance criteria.' : 'Not scored.'), t.reasons.length ? h('p', { class: 'small' }, `Recorded reason: ${t.reasons.join('; ')}`) : null)),
+      t.cells.some((c) => c.class === 'specific-detect') ? h('p', { class: 'small muted spaced' }, 'Incorrect system behaviour. Error detected: the test failed as expected when the simulated error was introduced.') : null,
+      ...faultTable(t.cells)] : [unavailable('No generated tests are recorded for this evaluation.')]),
+    section('Why some useful tests may be rejected', null, h('div', { class: 'card' },
+      h('p', null, 'During the evaluation, one generated test detected an additional weekend availability error but did not detect an error used by the acceptance criteria.'),
+      h('p', null, 'The verification gate rejected it.'),
+      h('p', null, 'This shows that the current acceptance criteria can exclude tests that may still provide useful additional coverage. An engineer should review rejected tests where appropriate rather than assume that every rejected test has no value.'),
+      ex?.h08Example ? h('div', { class: 'actions' }, link('verification', 'View supporting evidence', 'btn', { run: 'formal-B-1', test: ex.h08Example.key })) : null)),
+    disclosure('Acceptance criteria and what verification can establish', null,
       h('p', null, 'A candidate is accepted only if it passes the static safety check, passes against the healthy simulator, sends at least one search, is not a duplicate, fails by assertion under a development fault that produces its error, and passes under every development fault that does not.'),
-      ex?.h08Example ? h('div', { class: 'callout warn' }, h('p', null, `A candidate test ("${ex.h08Example.title}") could detect the held out weekend availability fault but was rejected because it did not detect a development fault.`), h('p', { class: 'small' }, 'This shows that the current gate may reject tests that would be useful against other scenarios.')) : null)),
-    section('What the gate can and cannot establish', null, h('div', { class: 'grid g2' },
-      h('div', { class: 'card' }, h('h3', null, 'It can establish'), h('ul', null, ['The test passes on a healthy simulator.', 'The test fails, by assertion, under the selected faults it is meant to catch.', 'It does not fail for unrelated faults.', 'Results are reproducible from saved evidence.'].map((x) => h('li', null, x)))),
-      h('div', { class: 'card' }, h('h3', null, 'It cannot establish'), h('ul', null, ['Comprehensive coverage.', 'Maintainability or readability.', 'Correctness of the source data.', 'Production readiness.'].map((x) => h('li', null, x)))))));
+      h('div', { class: 'grid g2' },
+        h('div', null, h('h3', null, 'Verification can establish'), h('ul', null, ['The test passes on a healthy simulator.', 'The test fails, by assertion, under the selected faults it is meant to catch.', 'It does not fail for unrelated faults.', 'Results are reproducible from saved evidence.'].map((x) => h('li', null, x)))),
+        h('div', null, h('h3', null, 'Verification cannot establish'), h('ul', null, ['Comprehensive coverage.', 'Maintainability or readability.', 'Correctness of the source data.', 'Production readiness.'].map((x) => h('li', null, x)))))),
+    section('Engineering review', null, h('p', null, 'Automated verification establishes whether a test meets the defined acceptance criteria. Engineers must still decide whether the test is appropriate for their application.')));
 }
 
 /* ---------- results ---------- */
-function resultRows() {
-  const rowsDef = () => [
-    ['Confirmed finding code coverage', (r) => `${r.confirmedDev}/7 development, ${r.confirmedHeldout}/7 held out`],
-    ['Development fault detection', (r) => `${r.devDetected}/${r.faultsPerSet}`],
-    ['Held out fault detection', (r) => `${r.heldoutDetected}/${r.faultsPerSet}`],
-    ['Fault diagnosis, development / held out', (r) => `${r.devDiagnosed}/${r.faultsPerSet} and ${r.heldoutDiagnosed}/${r.faultsPerSet}`],
-    ['Accepted tests', (r) => r.accepted], ['Rejected tests', (r) => r.rejected],
-    ['Weekend scenario coverage (held out fault)', (r) => (r.blindSpot.heldout.every((x) => x.detected) ? 'Exposed' : 'Missed')],
-    ['Search requests sent', (r) => r.searchesSent], ['Distinct searches', (r) => r.searchesDistinct], ['Lines of accepted test code', (r) => r.acceptedLines],
-    ['Generation time', (r) => secs(r.generationMs)], ['Verification time', (r) => secs(r.verificationMs)], ['End to end time', (r) => secs(r.endToEndMs)],
-    ['Output tokens', (r) => (r.outputTokens ?? 'Not recorded').toLocaleString?.() ?? r.outputTokens], ['API equivalent cost', (r) => money(r.costUsd)],
-  ];
-  return rowsDef;
-}
-function baselineCol(b) {
-  return [`${b.confirmedDev}/7 development, ${b.confirmedHeldout}/7 held out`, `${b.devDetected}/${b.faultsPerSet}`, `${b.heldoutDetected}/${b.faultsPerSet}`, `${b.devDiagnosed}/${b.faultsPerSet} and ${b.heldoutDiagnosed}/${b.faultsPerSet}`, 'Not applicable', 'Not applicable', 'Not exercised', 'Not applicable', 'Not applicable', 'Not applicable', 'Not applicable', secs(b.existingSweepMs), 'Not applicable', 'Not applicable', '$0'];
-}
+const ROWS = (fp) => {
+  const T = (r) => r.confirmedDev;
+  const det = (o) => `${o} of ${fp}`;
+  return {
+    primary: [
+      { label: 'Confirmed error category coverage', run: (r) => `${r.confirmedDev} of 7`, agg: (a) => spread(a.confirmedDev, (x) => `${x} of 7`), base: (b) => `${b.confirmedDev} of 7` },
+      { label: 'Development errors detected', run: (r) => det(r.devDetected), agg: (a) => spread(a.devDetected, det), base: (b) => det(b.devDetected) },
+      { label: 'Additional errors detected (held out faults)', run: (r) => det(r.heldoutDetected), agg: (a) => spread(a.heldoutDetected, det), base: (b) => det(b.heldoutDetected) },
+      { label: 'Weekend pricing error detected', run: (r) => (r.blindSpot.dev.every((x) => x.detected) ? 'Detected' : 'Not detected'), agg: (a, n) => `${a.blindSpotDevDetected} of ${n} runs`, base: () => 'Not exercised' },
+      { label: 'Weekend availability error detected', run: (r) => (r.blindSpot.heldout.every((x) => x.detected) ? 'Detected' : 'Not detected'), agg: (a, n) => `${a.blindSpotHeldoutDetected} of ${n} runs`, base: () => 'Not exercised' },
+      { label: 'Accepted and rejected tests', run: (r) => [h('div', null, `${r.accepted} accepted`), h('div', null, `${r.rejected} rejected`)], agg: (a) => [h('div', null, `${spread(a.accepted, String)} accepted`), h('div', null, `${spread(a.rejected, String)} rejected`)], base: () => 'Not applicable' },
+      { label: 'Verification time', def: 'The time taken to execute and assess the generated tests.', run: (r) => secs(r.verificationMs), agg: (a) => spread(a.verificationMs, secs), base: (b) => secs(b.existingSweepMs) },
+      { label: 'Total execution time', def: 'The combined duration of the measured generation and verification workflow.', run: (r) => secs(r.endToEndMs), agg: (a) => spread(a.endToEndMs, secs), base: () => 'Not applicable' },
+      { label: 'Estimated AI usage cost', est: true, run: (r) => money(r.costUsd), agg: (a) => spread(a.costUsd, money), base: () => '$0' },
+    ],
+    detailed: [
+      { label: 'Confirmed error category coverage, held out faults', run: (r) => `${r.confirmedHeldout} of 7`, agg: (a) => spread(a.confirmedHeldout, (x) => `${x} of 7`), base: (b) => `${b.confirmedHeldout} of 7` },
+      { label: 'Fault diagnosis, development faults', def: 'Whether the test identifies the specific type of error rather than simply reporting a general failure.', run: (r) => det(r.devDiagnosed), agg: (a) => spread(a.devDiagnosed, det), base: (b) => det(b.devDiagnosed) },
+      { label: 'Fault diagnosis, held out faults', run: (r) => det(r.heldoutDiagnosed), agg: (a) => spread(a.heldoutDiagnosed, det), base: (b) => det(b.heldoutDiagnosed) },
+      { label: 'Search requests', def: 'The total number of booking searches executed by the tests.', run: (r) => r.searchesSent, agg: (a) => spread(a.searchesSent, String), base: () => 'Not applicable' },
+      { label: 'Distinct booking scenarios', def: 'The number of different booking searches covered, based on dates, occupancy and other search parameters.', run: (r) => r.searchesDistinct, agg: (a) => spread(a.searchesDistinct, String), base: () => 'Not applicable' },
+      { label: 'Lines of accepted test code', run: (r) => r.acceptedLines, agg: (a) => spread(a.acceptedLines, String), base: () => 'Not applicable' },
+      { label: 'Generation time', def: 'The time taken by the AI to produce the proposed tests.', run: (r) => secs(r.generationMs), agg: (a) => spread(a.generationMs, secs), base: () => 'Not applicable' },
+      { label: 'Output tokens', run: (r) => (r.outputTokens === null ? 'Not recorded' : Number(r.outputTokens).toLocaleString('en-US')), agg: (a) => spread(a.outputTokens, (x) => Number(x).toLocaleString('en-US')), base: () => 'Not applicable' },
+      { label: 'False positive classifications', est: false, def: 'Tests that failed when they should not have, either on the correct system or for an error they do not claim to check, counted against the held out faults.', run: (r) => r.falsePositives, agg: (a) => spread(a.falsePositives, String), base: () => 'Not applicable' },
+      { label: 'False negative classifications', def: 'Tests that claim to check an error category but passed when a simulated error of that category was present, counted against the held out faults.', run: (r) => r.falseNegatives, agg: (a) => spread(a.falseNegatives, String), base: () => 'Not applicable' },
+    ],
+  };
+};
+const cellFor = (v) => (Array.isArray(v) ? h('div', null, ...v) : v);
+const labelCell = (r) => h('div', null, h('strong', null, r.label), r.est ? [' ', badge('neutral', 'Estimated')] : null, r.def ? h('div', { class: 'small muted' }, r.def) : null);
+const dataTable = (heads, rows) => h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, heads.map((x) => h('th', null, x)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((c, i) => h('td', null, i === 0 ? c : cellFor(c))))))));
+
 async function results(main, q) {
   const res = await api('/api/results');
   if (!res) return main.append(...header('Evaluation Results'), unavailable('Results are not available.'));
   const phase = q.get('phase') ?? 'formal';
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, [['baseline', 'Baseline'], ['pilot', 'Pilot'], ['formal', 'Formal evaluation']].map(([k, l]) => h('button', { class: 'tab', role: 'tab', type: 'button', 'aria-selected': String(phase === k), onclick: () => go('results', { phase: k }) }, l)));
-  const defs = resultRows();
-  const defsList = defs();
-  const base = baselineCol(res.baseline);
+  const R = ROWS(res.baseline.faultsPerSet);
+  const b = res.baseline;
   const body = [];
+  const detailed = (heads, mk) => disclosure('Detailed evaluation metrics', { open: q.has('detail') }, dataTable(heads, R.detailed.map((r) => [labelCell(r), ...mk(r)])),
+    h('p', { class: 'small muted' }, 'Classification counts describe the accuracy of the tests that were present. A count of zero does not mean that every simulated error was detected. Errors detected are reported separately in the main comparison.'),
+    res.consumption ? h('p', { class: 'small muted' }, `Estimated API equivalent cost by stage: formal evaluation $${res.consumption.formalUsd.toFixed(3)}, pilot $${res.consumption.pilotUsd.toFixed(3)}, canary $${res.consumption.canaryUsd.toFixed(3)}. Total $${res.consumption.totalUsd.toFixed(3)} across ${res.consumption.calls} metered calls.`) : null);
   if (phase === 'baseline') {
-    body.push(h('p', { class: 'muted' }, 'Existing automation only. No AI involved. Measured by the deterministic pipeline.'), table(['Metric', 'Baseline'], defsList.map(([l], i) => [l, base[i]])));
+    body.push(h('p', { class: 'muted' }, 'Results from the existing automated tests before additional tests were generated.'), dataTable(['Metric', 'Existing tests'], R.primary.map((r) => [labelCell(r), r.base(b)])), detailed(['Metric', 'Existing tests'], (r) => [r.base(b)]));
   } else if (phase === 'pilot') {
-    const b = res.pilot.B.runs[0], c = res.pilot.C.runs[0];
-    body.push(h('div', { class: 'callout warn' }, 'Pilot: one run per approach. Kept separate from the formal evaluation. ', res.erratum ?? ''),
-      table(['Metric', 'Baseline', 'Simple', 'Structured'], defsList.map(([l, f], i) => [l, base[i], b ? f(b) : 'Not recorded', c ? f(c) : 'Not recorded'])));
+    const pb = res.pilot.B.runs[0], pc = res.pilot.C.runs[0];
+    const avg = pb && pc && pb.verificationMs !== null && pc.verificationMs !== null ? Math.round((pb.verificationMs + pc.verificationMs) / 2000) : null;
+    body.push(h('p', { class: 'muted' }, 'An initial trial of both test generation approaches.'),
+      h('div', { class: 'note-box' }, h('strong', null, 'Note on timing measurements. '), `Both approaches took approximately ${avg ?? 'Not recorded'} seconds to verify the generated tests. An earlier comparison included cached results and has been corrected.`,
+        res.erratum ? disclosure('View timing methodology', null, h('p', { class: 'small' }, res.erratum)) : null),
+      dataTable(['Metric', 'Existing tests', 'Simple prompt', 'Structured prompt'], R.primary.map((r) => [labelCell(r), r.base(b), pb ? cellFor(r.run(pb)) : 'Not recorded', pc ? cellFor(r.run(pc)) : 'Not recorded'])),
+      detailed(['Metric', 'Existing tests', 'Simple prompt', 'Structured prompt'], (r) => [r.base(b), pb ? cellFor(r.run(pb)) : 'Not recorded', pc ? cellFor(r.run(pc)) : 'Not recorded']));
   } else {
     const a = res.formal.B.aggregate, s = res.formal.C.aggregate;
-    const fmt = { n: (x) => String(x), ms: secs, usd: money, tok: (x) => Number(x).toLocaleString('en-US') };
-    const med = (key, f) => [spread(a[key], f), spread(s[key], f)];
-    const rows = [
-      ['Confirmed coverage, development (of 7)', ...med('confirmedDev', fmt.n)], ['Confirmed coverage, held out (of 7)', ...med('confirmedHeldout', fmt.n)],
-      ['Development fault detection (of 8)', ...med('devDetected', fmt.n)], ['Development fault diagnosis (of 8)', ...med('devDiagnosed', fmt.n)],
-      ['Held out fault detection (of 8)', ...med('heldoutDetected', fmt.n)], ['Held out fault diagnosis (of 8)', ...med('heldoutDiagnosed', fmt.n)],
-      ['Weekend held out fault exposed', `${a.blindSpotHeldoutDetected} of ${res.formal.B.n} runs`, `${s.blindSpotHeldoutDetected} of ${res.formal.C.n} runs`],
-      ['Accepted tests', ...med('accepted', fmt.n)], ['Rejected tests', ...med('rejected', fmt.n)],
-      ['Search requests sent', ...med('searchesSent', fmt.n)], ['Distinct searches', ...med('searchesDistinct', fmt.n)], ['Lines of accepted test code', ...med('acceptedLines', fmt.n)],
-      ['Generation time', ...med('generationMs', fmt.ms)], ['Verification time', ...med('verificationMs', fmt.ms)], ['End to end time', ...med('endToEndMs', fmt.ms)],
-      ['Output tokens', ...med('outputTokens', fmt.tok)], ['API equivalent cost', ...med('costUsd', fmt.usd)],
-    ];
+    const nB = res.formal.B.n, nC = res.formal.C.n;
     const runNo = Number(q.get('runno') ?? 0);
     const runTabs = h('div', { class: 'tabs', role: 'tablist' }, [0, 1, 2].map((i) => h('button', { class: 'tab', role: 'tab', type: 'button', 'aria-selected': String(runNo === i), onclick: () => go('results', { phase: 'formal', runno: String(i) }) }, `Run ${i + 1}`)));
     const rb = res.formal.B.runs[runNo], rc = res.formal.C.runs[runNo];
-    body.push(
-      h('div', { class: 'grid g2' }, h('div', { class: 'card metric' }, h('div', { class: 'label' }, 'SIMPLE APPROACH'), h('div', { class: 'label' }, 'Median cost'), h('div', { class: 'value' }, money(a.costUsd.median))), h('div', { class: 'card metric' }, h('div', { class: 'label' }, 'STRUCTURED APPROACH'), h('div', { class: 'label' }, 'Median cost'), h('div', { class: 'value' }, money(s.costUsd.median)))),
-      h('h3', { class: 'section' }, 'Median and range across three runs'), table(['Metric', 'Baseline', 'Simple', 'Structured'], rows.map((r) => [r[0], baseFor(r[0], res.baseline), r[1], r[2]])),
-      h('h3', { class: 'section' }, 'Individual runs'), runTabs,
-      rb && rc ? table(['Metric', 'Simple', 'Structured'], defsList.map(([l, f]) => [l, f(rb), f(rc)])) : unavailable('Run not recorded.'));
+    body.push(h('p', { class: 'muted' }, 'Three repeat runs of each approach to compare coverage, consistency, execution time and cost.'),
+      h('p', { class: 'small muted' }, 'Simple and structured columns show the median across three runs, with the range in brackets.'),
+      dataTable(['Metric', 'Existing tests', 'Simple prompt', 'Structured prompt'], R.primary.map((r) => [labelCell(r), r.base(b), cellFor(r.agg(a, nB)), cellFor(r.agg(s, nC))])),
+      h('div', { class: 'stack' },
+        disclosure('Individual runs', { open: q.has('runno') }, runTabs, rb && rc ? dataTable(['Metric', 'Simple prompt', 'Structured prompt'], [...R.primary, ...R.detailed].map((r) => [labelCell(r), cellFor(r.run(rb)), cellFor(r.run(rc))])) : unavailable('Run not recorded.')),
+        detailed(['Metric', 'Existing tests', 'Simple prompt', 'Structured prompt'], (r) => [r.base(b), cellFor(r.agg(a, nB)), cellFor(r.agg(s, nC))])));
   }
-  main.append(...header('Evaluation Results', 'Compare existing automation with simple AI assisted generation and a structured AI workflow.'), tabs, ...body,
-    h('div', { class: 'section' }, h('h2', null, 'What the results mean'),
-      h('div', { class: 'card' }, ['Both AI approaches improved confirmed test coverage and detected the selected development faults.', `The structured approach produced more consistent test designs and had no rejected tests across the three formal runs. It also detected the held out weekend availability fault in all three runs, compared with ${res.formal.B.aggregate.blindSpotHeldoutDetected} of ${res.formal.B.n} runs for the simpler approach.`, 'The simpler approach was less expensive and explored a broader range of search scenarios.', 'The structured approach did not demonstrate shorter verification times during the formal evaluation.', 'These results are based on a small number of runs and do not establish that either approach is universally superior.'].map((t) => h('p', null, t)))),
-    h('div', { class: 'section' }, h('h2', null, 'Corrections and limitations'),
-      h('div', { class: 'callout warn' }, h('p', null, h('strong', null, 'Pilot timing erratum. ')), h('p', null, 'The original pilot timing comparison was affected by reuse of cached baseline results, so it overstated a difference. Verification time is now the sweep of the generated tests only, and it was equal in the pilot.'), res.erratum ? h('p', { class: 'small muted' }, res.erratum) : null),
-      h('div', { class: 'card' }, h('h3', null, 'How to read the labels'), h('p', { class: 'small' }, h('strong', null, 'Measured: '), 'recorded by an executed run in this evaluation. ', h('strong', null, 'Estimated: '), 'calculated or approximated. ', h('strong', null, 'Hypothesis: '), 'not demonstrated.'),
-        h('p', { class: 'small muted' }, 'All figures in the tables are measured. Cost is an API equivalent estimate from the CLI. Productivity, maintenance and human review savings were not measured. Whether the matrix, the skill or the manifest drives the structured consistency is a hypothesis, because the structured approach bundles several techniques.'),
-        res.consumption ? h('p', { class: 'small muted' }, `Recorded consumption: $${res.consumption.totalUsd.toFixed(2)} in total, of which formal evaluation $${res.consumption.formalUsd.toFixed(2)}. ${res.consumption.note}`) : null)));
-}
-function baseFor(label, b) {
-  if (label.startsWith('Confirmed coverage, development')) return `${b.confirmedDev}`;
-  if (label.startsWith('Confirmed coverage, held')) return `${b.confirmedHeldout}`;
-  if (label === 'Development fault detection (of 8)') return `${b.devDetected}`;
-  if (label === 'Held out fault detection (of 8)') return `${b.heldoutDetected}`;
-  if (label === 'Development fault diagnosis (of 8)') return `${b.devDiagnosed}`;
-  if (label === 'Held out fault diagnosis (of 8)') return `${b.heldoutDiagnosed}`;
-  if (label.startsWith('Weekend')) return 'Not exercised';
-  if (label === 'API equivalent cost') return '$0';
-  return 'Not applicable';
-}
-function table(heads, rows) {
-  return h('div', { class: 'table-wrap' }, h('table', null, h('thead', null, h('tr', null, heads.map((x) => h('th', null, x)))), h('tbody', null, rows.map((r) => h('tr', null, r.map((c, i) => h('td', null, i === 0 ? h('strong', null, c) : c)))))));
+  const cons = res.consumption;
+  const formalB = [...res.formal.B.runs, ...res.formal.C.runs];
+  const afterB = res.formal.B.runs.length ? Math.min(...res.formal.B.runs.map((r) => r.confirmedDev)) : null;
+  const afterC = res.formal.C.runs.length ? Math.min(...res.formal.C.runs.map((r) => r.confirmedDev)) : null;
+  main.append(...header('Evaluation Results', 'Compare the existing tests with the two approaches used to generate additional automated tests.'), tabs, ...body,
+    section('What the evaluation showed', null, h('div', { class: 'card' },
+      h('p', null, `Both approaches improved confirmed test coverage from ${b.confirmedDev} out of ${res.total} to ${Math.min(afterB ?? 0, afterC ?? 0)} out of ${res.total} defined error categories.`),
+      h('p', null, `The structured approach produced more consistent test designs and had no rejected tests across the three formal runs. It detected the additional weekend availability error in all three runs, compared with ${res.formal.B.aggregate.blindSpotHeldoutDetected} of ${res.formal.B.n} runs for the simple prompt.`),
+      h('p', null, 'The simple prompt cost less and explored a wider range of booking scenarios.'),
+      h('p', null, 'Neither approach demonstrated a meaningful verification time advantage.'),
+      h('p', { class: 'small muted' }, 'These findings are based on three runs per approach in a simulated integration. They do not establish that either approach is better for every application.'))),
+    section('Evaluation cost', null, h('div', { class: 'card' },
+      cons ? h('p', null, `The recorded AI consumption for the experiment was approximately $${cons.totalUsd.toFixed(2)} in API equivalent usage, of which approximately $${cons.formalUsd.toFixed(2)} related to the formal evaluation.`) : unavailable('Cost ledger not available.'),
+      h('p', null, 'These figures are estimates reported through the AI tooling. They do not represent verified additional account charges.'),
+      h('p', null, 'One unmetered call is excluded.'),
+      term('API equivalent cost', 'The estimated cost of the AI usage if it were billed through the model’s API. It does not necessarily represent an additional charge to the user’s account.'))),
+    section('What has not been established', null, h('div', { class: 'card' },
+      h('p', null, 'The evaluation demonstrates improvements in confirmed coverage within the selected simulated integration.'),
+      h('p', null, 'It does not establish engineering time savings, reduced maintenance costs, production impact or applicability to other products.'),
+      h('p', null, 'The structured approach combines several techniques. The evaluation does not establish which individual technique contributed to its consistency.'))),
+    h('div', { class: 'section' }, disclosure('Evaluation methodology and technical notes', null,
+      h('h3', null, 'Evidence labels'),
+      term('Measured', 'A result recorded during an executed evaluation.'),
+      term('Estimated', 'A calculated or approximate value, including API equivalent usage costs.'),
+      term('Hypothesis', 'A possible explanation or benefit that has not yet been demonstrated.'),
+      h('p', { class: 'small muted' }, 'Counts, detections and times in the tables are measured. Costs are estimated. Which technique drives the structured approach’s consistency is a hypothesis. Engineering time savings and review effort were not measured.'),
+      h('p', { class: 'small muted' }, `Reported figures use ${formalB.length} formal runs and ${(res.pilot.B.runs.length + res.pilot.C.runs.length)} pilot runs. Pilot and formal results are shown separately and are not combined.`))));
 }
 
 /* ---------- walkthrough ---------- */
 async function walkthrough(main, q) {
   const w = await api('/api/walkthrough');
-  if (!w) return main.append(...header('From Missed Error to Verified Test'), unavailable('Walkthrough evidence is not available.'));
-  const approach = q.get('approach') ?? 'C';
-  const t = w.tests?.[approach];
-  const rr = w.rerun?.tests?.find((x) => x.arm === approach);
-  const src = t ? await api(`/api/runs/${t.run}/source?file=${encodeURIComponent(t.file)}`) : null;
-  const f = rr?.findings?.[0];
-  const step = (n, title, ...kids) => h('div', { class: 'card' }, h('div', { class: 'stepcard' }, h('div', { class: 'stepno' }, n), h('div', null, h('h3', null, title), ...kids)));
+  if (!w) return main.append(...header('Example: Incorrect room pricing'), unavailable('Walkthrough evidence is not available.'));
+  const rrC = w.rerun?.tests?.find((x) => x.arm === 'C');
+  const rrB = w.rerun?.tests?.find((x) => x.arm === 'B');
+  const f = rrC?.findings?.[0];
+  const srcs = { B: w.tests?.B ? await api(`/api/runs/${w.tests.B.run}/source?file=${encodeURIComponent(w.tests.B.file)}`) : null, C: w.tests?.C ? await api(`/api/runs/${w.tests.C.run}/source?file=${encodeURIComponent(w.tests.C.file)}`) : null };
   const wk = w.weekend3;
-  const gate = t?.cells ?? [];
-  main.append(...header('From Missed Error to Verified Test', 'Follow a real testing gap through the accelerator workflow in the synthetic Example Lodge environment.'),
-    h('div', { class: 'grid', style: false, id: 'wt' },
-      step('01', 'Business requirement', h('p', null, 'Booking offers should display the correct price for the selected room, dates, occupancy and rate plan.'),
-        w.contract ? h('p', { class: 'small muted' }, `Source: the approved contract lists ${w.contract.rooms.map((r) => `${r.name} (up to ${r.maxOccupancy} adults)`).join(' and ')}, and ${w.contract.searches.length} searches: ${w.contract.searches.map((s) => `${stayLabel(s.checkIn, s.checkOut)} for ${s.adults} adults`).join(' and ')}.`) : unavailable('Contract summary unavailable.')),
-      step('02', 'Existing coverage', h('p', null, `The existing weekend test searches for ${wk?.adults ?? 3} adults.`), h('p', null, `The Garden Twin Room accommodates only ${w.gtrMaxOccupancy ?? 2} adults.`),
-        h('div', { class: 'callout warn' }, 'Consequently, the affected room is excluded from the search and its incorrect price remains undetected.', w.existingWeekendF08Class ? h('div', { class: 'small' }, `Gate record for the existing weekend test under the weekend price fault: ${w.existingWeekendF08Class === 'correct-pass' ? 'passes, as the independent model also predicts' : w.existingWeekendF08Class}.`) : null),
-        w.fault ? h('p', { class: 'small muted' }, `Injected fault ${w.fault.short}: ${w.fault.description}`) : null),
-      step('03', 'Identified gap', h('p', null, 'The coverage analysis identifies the missing weekend search for two adults.'), w.blindSpot ? h('p', { class: 'small muted' }, `Recorded as ${w.blindSpot.id}.`) : null),
-      step('04', 'AI generated test',
-        h('div', { class: 'tabs', role: 'tablist' }, [['B', 'Simple approach'], ['C', 'Structured approach']].map(([k, l]) => h('button', { class: 'tab', role: 'tab', type: 'button', 'aria-selected': String(approach === k), onclick: () => go('walkthrough', { approach: k }) }, l))),
-        h('p', null, 'AI generates a candidate test that exercises the missing scenario and checks for a pricing mismatch.'),
-        t ? [h('p', { class: 'small muted' }, `Pilot run, ${t.searchCount} ${t.searchCount === 1 ? 'search' : 'searches'}. ${approach === 'B' ? 'The simple approach loops over a list of searches that includes the weekend search for two adults and prints readable findings.' : 'The structured approach adds a dedicated test for the weekend search for two adults and asserts on the raw findings.'} Fewer lines do not mean easier maintenance.`), src ? codeBlock(src) : unavailable('Source unavailable.')] : unavailable()),
-      step('05', 'Independent verification', f ? h('div', { class: 'grid g2' },
-        h('div', { class: 'card' }, h('div', { class: 'label' }, 'HEALTHY SIMULATOR'), h('p', null, `Expected price: ${kes(f.expected)}`), h('p', null, `Actual price: ${kes(f.expected)}`), h('p', null, badge(rr.healthy === 'passed' ? 'ok' : 'bad', rr.healthy === 'passed' ? 'Test passes' : rr.healthy)), h('p', { class: 'small muted' }, 'The healthy price is inferred: the test asserts no price mismatch and it passed.')),
-        h('div', { class: 'card' }, h('div', { class: 'label' }, 'FAULT INJECTED SIMULATOR'), h('p', null, `Expected price: ${kes(f.expected)}`), h('p', null, h('span', { class: 'badge bad' }, `Actual price: ${kes(f.actual)}`)), h('p', null, 'Pricing mismatch detected.'), h('p', null, badge('ok', rr.underFault === 'failed' ? 'Test fails as expected' : rr.underFault))))
-        : unavailable('Re run evidence unavailable.'), rr && rr.findings.length > 1 ? h('p', { class: 'small muted' }, `This approach checks ${rr.findings.length} weekend searches, and the same fault is detected in each: ${rr.findings.map((x) => `${stayLabel(x.checkIn, x.checkOut)} (${kes(x.actual)} against ${kes(x.expected)})`).join('; ')}.`) : null),
-      step('06', 'Gate decision', t ? [h('p', null, 'The gate accepts the candidate because it demonstrates the intended behaviour against the selected fault conditions. ', statusBadge(t.status)),
-        h('p', { class: 'small muted' }, `Faults where this test fails as intended: ${gate.filter((c) => c.class === 'specific-detect').map((c) => c.short).join(', ')}. It passes under the other ${gate.filter((c) => c.class === 'correct-pass').length} faults, which produce different errors.`),
-        h('div', { class: 'callout neutral' }, 'Gate acceptance confirms behaviour against the selected faults. It does not establish comprehensive test quality or production readiness.'),
-        h('div', { class: 'actions' }, link('verification', 'Open the full verification table', 'btn', { run: t.run }))] : unavailable()),
-      step('07', 'Engineering review', h('p', null, 'An engineer should still assess whether:'), h('ul', null, ['The assertions are meaningful.', 'The expected values are appropriate.', 'The test is readable and maintainable.', 'Additional boundary scenarios are required.', 'The test belongs in the existing automation suite.'].map((x) => h('li', null, x))),
-        h('p', { class: 'muted' }, 'The accelerator provides evidence to support the engineering decision. It does not replace that decision.'))));
+  const adultsTwo = w.tests?.C?.searches?.[0]?.split('|')[2] ?? '2';
+  const step = (n, title, ...kids) => h('li', { class: 'wstep' }, h('div', { class: 'stepno' }, n), h('div', { class: 'wbody' }, h('h2', null, title), ...kids));
+  const compare = () => {
+    const blocks = { B: srcs.B ? codeBlock(srcs.B, w.tests.B.line) : unavailable('Source unavailable.'), C: srcs.C ? codeBlock(srcs.C, w.tests.C.line) : unavailable('Source unavailable.') };
+    const panes = { B: h('div', { hidden: false }, blocks.B), C: h('div', { hidden: true }, blocks.C) };
+    const btns = {};
+    const show = (k) => { for (const x of ['B', 'C']) { panes[x].hidden = x !== k; btns[x].setAttribute('aria-selected', String(x === k)); } panes[k].querySelector('pre')?.dispatchEvent(new Event('x')); };
+    for (const [k, l] of [['B', 'Simple prompt'], ['C', 'Structured prompt']]) btns[k] = h('button', { class: 'tab', role: 'tab', type: 'button', 'aria-selected': String(k === 'B'), onclick: () => show(k) }, l);
+    return h('div', null,
+      h('dl', { class: 'kv' }, h('dt', null, 'Simple prompt'), h('dd', null, 'The generated test checks multiple booking scenarios, including weekend pricing for two adults.'), h('dt', null, 'Structured prompt'), h('dd', null, 'The generated test focuses on the missing weekend pricing scenario for two adults.')),
+      h('p', { class: 'small muted' }, `Pilot runs. The simple prompt test sends ${w.tests?.B?.searchCount ?? 'an unrecorded number of'} searches and the structured prompt test sends ${w.tests?.C?.searchCount ?? 'an unrecorded number of'}. Test length does not indicate how easy a test is to maintain.`),
+      h('div', { class: 'tabs', role: 'tablist' }, btns.B, btns.C), panes.B, panes.C);
+  };
+  main.append(...header('Example: Incorrect room pricing', 'See how a pricing error was missed by existing tests and how an additional test detected it.'),
+    h('div', { class: 'card section' },
+      h('p', null, h('strong', null, f?.room ?? 'Garden Twin Room')), h('p', { class: 'muted' }, `Weekend booking for ${words(Number(adultsTwo))} adults`),
+      f ? h('div', { class: 'grid g2 spaced' }, h('div', { class: 'price ok' }, h('div', { class: 'label' }, 'Expected price'), h('div', { class: 'v' }, kes(f.expected))), h('div', { class: 'price bad' }, h('div', { class: 'label' }, 'Incorrect price'), h('div', { class: 'v' }, kes(f.actual)))) : unavailable('Re run evidence unavailable.')),
+    h('ol', { class: 'wsteps', id: 'wt' },
+      step('01', 'What should happen?', h('p', null, 'The booking platform should display the correct price for the selected room, dates and number of guests.')),
+      step('02', 'Why did the existing test miss the error?',
+        h('p', null, `The existing weekend test searches for ${words(wk?.adults ?? 3)} adults. The Garden Twin Room accommodates only ${words(w.gtrMaxOccupancy ?? 2)} adults, so the affected room is excluded from the search.`),
+        h('p', null, 'The existing tests pass because they never check the incorrect price.'),
+        disclosure('View existing test details', null,
+          wk ? h('dl', { class: 'kv' }, h('dt', null, 'Existing weekend search'), h('dd', null, `${stayLabel(wk.checkIn, wk.checkOut)}, ${wk.adults} adults`), h('dt', null, 'Offers returned'), h('dd', null, wk.offers.join(', '))) : unavailable('Contract summary unavailable.'),
+          w.existingWeekendF08Class ? h('p', { class: 'small muted' }, `Record for the existing weekend test under the weekend pricing error: ${w.existingWeekendF08Class === 'correct-pass' ? 'passes, as the independent model also predicts' : w.existingWeekendF08Class}.`) : null,
+          w.blindSpot ? h('p', { class: 'small' }, `Coverage gap reference: ${w.blindSpot.id}.`) : null,
+          w.fault ? h('p', { class: 'small' }, `Simulated error ${w.fault.short}: ${w.fault.description}`) : null)),
+      step('03', 'What was missing?', h('p', null, 'A weekend pricing test for two adults.')),
+      step('04', 'What did the accelerator do?', h('p', null, 'The accelerator identified the missing scenario and used AI to create an additional automated test.'),
+        disclosure('View generated tests', null, compare(), h('div', { class: 'actions' }, link('tests', 'Open the Generated Tests page', 'btn', { phase: 'pilot' })))),
+      step('05', 'Did the new test work?',
+        h('p', null, 'The test passed when the simulated system was working correctly.'), h('p', null, 'When the incorrect price was introduced, the test detected the error.'),
+        h('div', { class: 'outcomes' }, h('div', null, 'Correct system behaviour: ', badge(rrC?.healthy === 'passed' ? 'ok' : 'neutral', rrC?.healthy === 'passed' ? 'Passed' : 'Not recorded')), h('div', null, 'Incorrect pricing: ', badge(rrC?.underFault === 'failed' ? 'ok' : 'neutral', rrC?.underFault === 'failed' ? 'Error detected' : 'Not recorded'))),
+        disclosure('View verification evidence', null,
+          h('p', null, 'The room only rate was deliberately reduced to one tenth of its correct value for bookings that include a weekend night.'),
+          f ? h('div', { class: 'grid g2' },
+            h('div', { class: 'card' }, h('div', { class: 'label' }, 'Correct system behaviour'), h('p', null, `Expected price: ${kes(f.expected)}`), h('p', null, `Price shown: ${kes(f.expected)}`), h('p', { class: 'small muted' }, 'Inferred value. The test asserts that no price mismatch occurs and it passed.')),
+            h('div', { class: 'card' }, h('div', { class: 'label' }, 'Incorrect pricing introduced'), h('p', null, `Expected price: ${kes(f.expected)}`), h('p', null, `Price shown: ${kes(f.actual)}`), h('p', { class: 'small muted' }, 'Directly observed value, reported by the checker as a pricing mismatch.'))) : unavailable('Re run evidence unavailable.'),
+          rrC && rrC.findings.length > 1 ? h('p', { class: 'small muted' }, `This test checks ${rrC.findings.length} weekend searches and detects the same error in each: ${rrC.findings.map((x) => `${stayLabel(x.checkIn, x.checkOut)} (${kes(x.actual)} against ${kes(x.expected)})`).join('; ')}.`) : null,
+          rrB && rrB.findings?.length ? h('p', { class: 'small muted' }, `The simple prompt test reports ${rrB.findings.length} weekend ${rrB.findings.length === 1 ? 'search' : 'searches'} with the same error.`) : null,
+          w.tests?.C ? h('dl', { class: 'kv' }, h('dt', null, 'Finding code'), h('dd', null, 'PRICE_MISMATCH'), h('dt', null, 'Simulated error'), h('dd', null, w.fault ? `${w.fault.short}` : 'Not recorded'), h('dt', null, 'Fails as intended under'), h('dd', null, w.tests.C.cells.filter((c) => c.class === 'specific-detect').map((c) => c.short).join(', ')), h('dt', null, 'Passes under'), h('dd', null, `${w.tests.C.cells.filter((c) => c.class === 'correct-pass').length} other simulated errors that do not affect it`)) : null,
+          w.tests?.C ? h('div', { class: 'actions' }, link('verification', 'Open the full verification results', 'btn', { run: w.tests.C.run })) : null)),
+      step('06', 'What was the outcome?', h('p', null, 'The generated test met the automated acceptance criteria and is available for engineering review.'),
+        h('div', { class: 'outcomes' }, h('div', null, badge(w.tests?.C?.status === 'accepted' ? 'ok' : 'neutral', w.tests?.C?.status === 'accepted' ? 'Accepted by automated verification' : 'Not available')), h('div', null, 'Available for engineering review')),
+        h('p', { class: 'small muted' }, 'Automated verification provides evidence that the test detects the intended error. An engineer must still decide whether to adopt it.'))),
+    h('div', { class: 'section' }, disclosure('Technical details', null,
+      w.contract ? h('dl', { class: 'kv' }, h('dt', null, 'Original business contract'), h('dd', null, `${w.contract.rooms.map((r) => `${r.name} (up to ${r.maxOccupancy} adults)`).join(' and ')}. ${w.contract.searches.length} searches: ${w.contract.searches.map((s) => `${stayLabel(s.checkIn, s.checkOut)} for ${s.adults} adults`).join(' and ')}.`)) : unavailable('Contract summary unavailable.'),
+      h('dl', { class: 'kv' }, h('dt', null, 'Coverage gap'), h('dd', null, w.blindSpot?.id ?? 'Not recorded'), h('dt', null, 'Simulated error'), h('dd', null, w.fault ? `${w.fault.short}: ${w.fault.description}` : 'Not recorded'), h('dt', null, 'Finding code'), h('dd', null, 'PRICE_MISMATCH')))));
 }
 
 /* ---------- architecture ---------- */
-function node(title, sub, tag) { return h('div', { class: 'node' }, h('strong', null, title), sub ? h('div', { class: 'small muted' }, sub) : null, h('div', { class: 'tag' }, badge(tag === 'ai' ? 'info' : tag === 'human' ? 'warn' : 'neutral', tag === 'ai' ? 'AI assisted' : tag === 'human' ? 'Human judgement' : 'Deterministic'))); }
+const KIND = { auto: ['neutral', 'Automated analysis'], ai: ['info', 'AI generation'], human: ['human', 'Engineering decision'] };
+function node(title, sub, tag) { return h('div', { class: 'node' }, h('strong', null, title), sub ? h('div', { class: 'small muted' }, sub) : null, tag ? h('div', { class: 'tag' }, badge(KIND[tag][0], KIND[tag][1])) : null); }
+const conn = () => h('div', { class: 'conn', 'aria-hidden': 'true' });
 async function architecture(main) {
-  const conn = () => h('div', { class: 'conn', 'aria-hidden': 'true' });
-  main.append(...header('How the Accelerator Is Built', 'A lightweight architecture that separates quality analysis, AI generation, independent verification and human judgement.'),
+  main.append(...header('Architecture and Integration', 'How the accelerator works and how it could fit into an existing engineering environment.'),
+    h('p', { class: 'note' }, 'Coverage analysis and verification use automated rules rather than AI judgement. AI is used to generate the proposed tests.'),
     h('div', { class: 'section' }, h('div', { class: 'flow' },
-      node('Project adapter', 'Rules, tests, fault model', 'det'), conn(), node('Coverage analysis', 'Which scenarios are confirmed, inferred or missing', 'det'), conn(), node('Identified testing gaps', null, 'det'), conn(),
-      h('div', { class: 'row2' }, node('Simple prompt', 'Single prompt generation', 'ai'), node('Structured AI', 'Matrix, skill, manifest, retries', 'ai')), conn(),
-      node('Independent gate', 'Static check, healthy run, injected faults', 'det'), conn(), node('Evidence and results', 'Structured JSON', 'det'), conn(), node('Read only interface and engineering review', 'This application', 'human'))),
-    section('Technology stack', null, table(['Component', 'Purpose'], [['Node.js', 'Accelerator orchestration and local web server.'], ['TypeScript', 'Test implementation, business rules and simulator.'], ['Playwright', 'Automated test execution and assertions.'], ['Claude Code', 'AI assisted candidate test generation.'], ['JSON', 'Structured coverage, fault definitions and verification evidence.'], ['Git', 'Version control and traceability.'], ['HTML, CSS and JavaScript', 'Local evidence exploration interface.']])),
-    section('How it could fit into an engineering team', null, h('div', { class: 'callout warn' }, h('strong', null, 'Proposed integration workflow. Not currently implemented.')),
-      h('div', { class: 'flow section' }, h('div', { class: 'row2' }, h('div', { class: 'node' }, 'Jira and requirements'), h('div', { class: 'node' }, 'Git and existing tests')), conn(), h('div', { class: 'node' }, h('strong', null, 'QE Accelerator')), conn(), h('div', { class: 'node' }, 'Verified test candidates'), conn(), h('div', { class: 'node' }, 'Engineering review and pull request'), conn(), h('div', { class: 'row2' }, h('div', { class: 'node' }, 'CI/CD'), h('div', { class: 'node' }, 'Testmo'))),
-      h('p', { class: 'note' }, 'The accelerator is intended to complement existing engineering infrastructure. An engineering team would define relevant business rules, failure scenarios and expected outcomes, adapt the project interface and use the resulting evidence to review proposed tests. Accepted tests could subsequently become part of the team existing automation suite.')),
-    section('Implementation status', null, table(['Capability', 'Status'], [['Coverage analysis', 'Implemented'], ['AI assisted test generation', 'Implemented'], ['Independent verification', 'Implemented'], ['Structured quality evidence', 'Implemented'], ['Synthetic integration adapter', 'Implemented'], ['Local evidence interface', 'Implemented, this application'], ['Jira integration', 'Not implemented'], ['Testmo integration', 'Not implemented'], ['Automated pull request analysis', 'Not implemented'], ['Validation against another product', 'Not demonstrated']]),
-      h('p', { class: 'note' }, 'The accelerator cannot analyse arbitrary repositories without project specific adaptation.')),
-    section('Limitations', null, h('div', { class: 'card' }, h('ul', null, ['Evaluation against a simulated system.', 'Small evaluation sample.', 'Expected values share the simulator PMS source.', 'Limited fault model.', 'Gate acceptance shows behaviour against selected faults, not comprehensive quality.', 'Isolation was verified only for selected behaviours and synthetic decoys.', 'No measured human productivity or review time savings.', 'Reusability outside the existing adapter remains unverified.'].map((x) => h('li', null, x))))));
+      node('Project configuration', 'Business rules and tests', 'auto'), conn(), node('Coverage analysis', 'Identify missing tests', 'auto'), conn(), node('Identified testing gaps', null, 'auto'), conn(),
+      h('div', { class: 'row2' }, node('Simple prompt', 'Test generation', 'ai'), node('Structured prompt', 'Test generation', 'ai')), conn(),
+      node('Test verification', 'Check test effectiveness', 'auto'), conn(), node('Results and evidence', null, 'auto'), conn(), node('Engineering review', 'Decide what to adopt', 'human'))),
+    section('Components', null, h('div', { class: 'card' }, h('dl', { class: 'kv' }, [
+      ['Project configuration', 'Defines the business rules, expected system behaviour, existing tests and simulated errors.'],
+      ['Coverage analysis', 'Examines existing tests to determine which defined scenarios are covered and where gaps exist.'],
+      ['Test generation', 'Uses AI to create additional automated tests for the identified gaps. Two approaches are available: a simple prompt and a structured prompt.'],
+      ['Test verification', 'Runs generated tests against correct system behaviour and selected simulated errors.'],
+      ['Results and evidence', 'Records test outcomes, coverage improvements and reasons for accepting or rejecting generated tests.'],
+      ['Engineering review', 'Allows engineers to inspect the proposed tests and supporting evidence before deciding whether to adopt them.'],
+    ].flatMap(([n, d]) => [h('dt', null, n), h('dd', null, d)])))),
+    section('Technology', null, h('div', { class: 'card' }, h('dl', { class: 'kv' }, TECH.flatMap(([n, d]) => [h('dt', null, n), h('dd', null, d)])))),
+    section('Using the accelerator in an existing engineering workflow', null, h('div', { class: 'card' },
+      h('p', null, 'An engineering team would first define the business rules and failure scenarios relevant to its application.'),
+      h('p', null, 'The accelerator would assess the existing automated tests, generate tests for identified gaps and provide verification evidence for engineering review.'),
+      h('p', null, 'Approved tests could then be added to the existing automation suite and executed through the team’s normal continuous integration and delivery processes.'),
+      h('p', null, 'Existing test management tools could continue to be used for recording and reporting test results.'),
+      h('p', null, 'The accelerator is intended to complement these tools rather than replace them.')),
+      h('h3', { class: 'subhead' }, 'Proposed engineering workflow'),
+      h('div', { class: 'flow section tight' }, h('div', { class: 'row2' }, node('Requirements', 'Jira or equivalent'), node('Existing tests', 'Git repository')), conn(), node('QE Accelerator', 'Coverage and generation. Independent verification.'), conn(), node('Verified test candidates'), conn(), node('Engineering review', 'Pull request'), conn(), h('div', { class: 'row2' }, node('Existing automation', 'CI/CD'), node('Test reporting', 'Testmo or equivalent'))),
+      h('p', { class: 'note' }, 'Direct integrations with Jira, Testmo and automated pull request analysis have not been implemented.')),
+    section('Current implementation', null, h('div', { class: 'grid g3' },
+      h('div', { class: 'card' }, h('h3', null, 'Implemented'), h('ul', null, ['Coverage analysis.', 'AI assisted test generation.', 'Independent test verification.', 'Structured quality evidence.', 'Simulated integration environment.', 'Local results interface.'].map((x) => h('li', null, x)))),
+      h('div', { class: 'card' }, h('h3', null, 'Not implemented'), h('ul', null, ['Direct Jira integration.', 'Direct Testmo integration.', 'Automated pull request analysis.', 'Running new assessments from the interface.'].map((x) => h('li', null, x)))),
+      h('div', { class: 'card' }, h('h3', null, 'Not yet demonstrated'), h('ul', null, ['Adaptation to another application.', 'Engineering time savings.', 'Production impact.', 'Operation against larger test suites.'].map((x) => h('li', null, x))))),
+      h('p', { class: 'note' }, 'The current implementation demonstrates the approach using one simulated integration. Applying it to another product would require defining that product’s business rules, expected behaviour, failure scenarios and test interface.')),
+    h('div', { class: 'section' }, disclosure('Technical limitations', null, h('ul', null, ['Evaluation against a simulated system, with a limited fault model.', 'Small evaluation sample.', 'Expected values share the simulator PMS source.', 'Automated acceptance shows behaviour against selected faults, not comprehensive quality.', 'Isolation was verified only for selected behaviours and synthetic decoys.', 'The structured approach combines several techniques. The evaluation does not establish which individual technique contributed to its consistency.', 'No measured human productivity, engineering review or maintenance time savings.', 'Reusability outside the existing adapter remains unverified.'].map((x) => h('li', null, x))))));
 }
 
 /* ---------- render ---------- */
 const VIEWS = { overview, coverage, tests, verification, results, walkthrough, architecture };
-const TITLES = { overview: 'Overview', coverage: 'Coverage & Gaps', tests: 'Generated Tests', verification: 'Verification', results: 'Results', walkthrough: 'Walkthrough', architecture: 'Architecture' };
+const TITLES = { overview: 'Overview', coverage: 'Test Coverage', tests: 'Generated Tests', verification: 'Verification', results: 'Results', walkthrough: 'Walkthrough', architecture: 'Architecture' };
 let lastView = null;
 async function render() {
   const { view, q } = route();
@@ -453,7 +591,7 @@ async function render() {
   document.title = `${TITLES[name]} · QE Accelerator`;
   const main = document.getElementById('main');
   main.replaceChildren();
-  try { await VIEWS[name](main, q); } catch (e) { console.error(e); main.replaceChildren(unavailable("This view could not be loaded.")); }
+  try { await VIEWS[name](main, q); } catch (e) { console.error(e); main.replaceChildren(unavailable('This view could not be loaded.')); }
   lastView = name;
   window.scrollTo(0, y);
 }

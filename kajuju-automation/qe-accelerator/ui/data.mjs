@@ -42,6 +42,30 @@ export const CODE_TEXT = {
   UNEXPECTED_OFFER: 'An offer appears when it should not.',
 };
 
+/** Display names and descriptions for the seven finding codes (presentation only, supplied wording). */
+export const SCENARIOS = {
+  RATE_PLAN_UNMAPPED: { name: 'Rate plan mapping', desc: 'Checks whether rates are correctly linked between systems.', noun: 'rate plan mapping' },
+  OFFER_MISSING: { name: 'Missing booking offers', desc: 'Checks whether expected rooms and rates are available for booking.', noun: 'missing booking offer' },
+  AVAILABILITY_MISMATCH: { name: 'Room availability', desc: 'Checks whether available room quantities match the source system.', noun: 'room availability' },
+  PRICE_MISMATCH: { name: 'Room pricing', desc: 'Checks whether displayed prices match the expected prices.', noun: 'pricing' },
+  MEAL_PLAN_MISMATCH: { name: 'Meal plans', desc: 'Checks whether booking offers include the correct meal arrangements.', noun: 'meal plan' },
+  OCCUPANCY_MISMATCH: { name: 'Guest occupancy', desc: 'Checks whether booking offers respect room capacity and occupancy rules.', noun: 'guest occupancy' },
+  UNEXPECTED_OFFER: { name: 'Unexpected booking offers', desc: 'Checks whether offers appear when they should not be available.', noun: 'unexpected booking offer' },
+};
+
+/** Display titles, applied only on an exact match with the title recorded in the evidence. Anything else keeps its original title. */
+const TITLE_MAP = {
+  'ota unit counts match the pms for a midweek stay with a partly sold room': 'Room availability for a midweek booking',
+  'ota unit counts match the pms for the single night that is already partly sold': 'Room availability for a single night booking',
+  'ota unit counts match the pms across a seven night stay': 'Room availability for a seven night booking',
+  'ota unit counts match the pms for a weekend stay for three adults': 'Weekend availability for three adults',
+  'ota meal plan labels match the contract for a midweek stay': 'Meal plans for a midweek booking',
+  'weekend stay for two adults prices garden twin room and loft offers at the pms total': 'Weekend pricing for two adults',
+};
+const DESC_OVERRIDE = { 'Weekend pricing for two adults': 'Checks whether the displayed room price matches the expected price for a weekend booking.' };
+const displayTitleFor = (title) => TITLE_MAP[String(title).trim().replace(/\.$/, '').toLowerCase()] ?? null;
+const PLAIN_FAULT = { F08: 'Incorrect weekend room pricing', H08: 'Incorrect weekend room availability' };
+
 const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const stats = (xs) => { const v = xs.filter((x) => x !== null && x !== undefined); return { values: v, median: median(v), min: v.length ? Math.min(...v) : null, max: v.length ? Math.max(...v) : null }; };
 const countTier = (m, tier = 'confirmed') => Object.values(m ?? {}).filter((r) => r.tier === tier).length;
@@ -54,7 +78,7 @@ function faults() {
 }
 
 /* ---------- runs ---------- */
-const ARM = { B: 'Simple prompt', C: 'Structured workflow' };
+const ARM = { B: 'Simple prompt', C: 'Structured prompt' };
 export function listRuns() {
   const dir = join(EVAL, 'runs');
   if (!existsSync(dir)) return [];
@@ -86,6 +110,8 @@ export function runTests(id) {
   const tests = ev.tests.filter((t) => t.group === 'generated').map((t) => {
     const claim = manifest?.tests?.find((m) => m.file.split('/').pop() === t.file) ?? null;
     return {
+      scenarioNoun: t.covers.length ? (SCENARIOS[t.covers[0]]?.noun ?? null) : null, displayTitle: displayTitleFor(t.title), scenario: t.covers.length ? (SCENARIOS[t.covers[0]]?.name ?? null) : null,
+      description: displayTitleFor(t.title) ? (DESC_OVERRIDE[displayTitleFor(t.title)] ?? SCENARIOS[t.covers[0]]?.desc ?? null) : (SCENARIOS[t.covers[0]]?.desc ?? null),
       key: t.key, file: t.file, title: t.title, line: t.line, covers: t.covers, searches: t.searches, searchCount: t.searches.length,
       status: accepted.has(t.key) ? 'accepted' : rejected.has(t.key) ? 'rejected' : 'not-scored',
       reasons: rejected.get(t.key) ?? [], healthy: t.healthyKind,
@@ -105,9 +131,9 @@ function cell(fid, c, t, f) {
   let expected = t.covers.length ? (intended ? 'Fail' : 'Pass') : 'Not applicable';
   const observed = c.class === 'skipped' ? 'Skipped' : failed ? 'Fail' : 'Pass';
   const meaning = {
-    'specific-detect': 'Intended error detected',
-    'correct-pass': 'Passed correctly, the fault does not produce this error here',
-    miss: 'Missed, the fault should have made this test fail',
+    'specific-detect': 'Error detected',
+    'correct-pass': 'Test passed, this simulated error is not one the test checks for',
+    miss: 'Error not detected',
     'generic-detect': 'Failed, but the test does not name the error',
     'unspecific-fail': 'Failed for a different error than intended',
     'spurious-fail': 'Failed without a matching fault',
@@ -115,7 +141,7 @@ function cell(fid, c, t, f) {
     skipped: 'Skipped',
   }[c.class] ?? c.class;
   const good = ['specific-detect', 'correct-pass'].includes(c.class);
-  return { fault: fid, short: fid.split('-')[0], set: f?.set ?? (fid.startsWith('H') ? 'heldout' : 'dev'), description: f?.description ?? null, producesCodes: [...new Set(c.modelCodes)], expected, observed, class: c.class, result: meaning, ok: good, kind: c.kind };
+  return { fault: fid, short: fid.split('-')[0], set: f?.set ?? (fid.startsWith('H') ? 'heldout' : 'dev'), description: f?.description ?? null, plain: PLAIN_FAULT[fid.split('-')[0]] ?? null, producesCodes: [...new Set(c.modelCodes)], expected, observed, class: c.class, result: meaning, ok: good, kind: c.kind };
 }
 
 export function runSource(id, file) {
@@ -197,7 +223,7 @@ export function results() {
       devDetected: stats(rs.map((r) => r.devDetected)), devDiagnosed: stats(rs.map((r) => r.devDiagnosed)), heldoutDetected: stats(rs.map((r) => r.heldoutDetected)), heldoutDiagnosed: stats(rs.map((r) => r.heldoutDiagnosed)),
       searchesSent: stats(rs.map((r) => r.searchesSent)), searchesDistinct: stats(rs.map((r) => r.searchesDistinct)), acceptedLines: stats(rs.map((r) => r.acceptedLines)),
       generationMs: stats(rs.map((r) => r.generationMs)), verificationMs: stats(rs.map((r) => r.verificationMs)), endToEndMs: stats(rs.map((r) => r.endToEndMs)),
-      outputTokens: stats(rs.map((r) => r.outputTokens)), costUsd: stats(rs.map((r) => r.costUsd)),
+      outputTokens: stats(rs.map((r) => r.outputTokens)), costUsd: stats(rs.map((r) => r.costUsd)), falsePositives: stats(rs.map((r) => r.falsePositives)), falseNegatives: stats(rs.map((r) => r.falseNegatives)),
       blindSpotHeldoutDetected: rs.filter((r) => r.blindSpot.heldout.every((b) => b.detected)).length, blindSpotDevDetected: rs.filter((r) => r.blindSpot.dev.every((b) => b.detected)).length,
       prohibitedToolAttempts: rs.reduce((a, r) => a + (r.prohibitedToolAttempts ?? 0), 0),
     } });
@@ -205,7 +231,7 @@ export function results() {
   };
   const pilotText = readText(join(EVAL, 'pilot/pilot-results.md')) ?? '';
   const erratum = (/^> \*\*Erratum[^\n]*/m.exec(pilotText) ?? [null])[0];
-  return { baseline: baselineMetrics(), pilot: phase('pilot'), formal: phase('formal'), erratum: erratum ? erratum.replace(/^> /, '').replace(/\*\*/g, '') : null, consumption: consumption() };
+  return { total: Object.keys(CODE_TEXT).length, baseline: baselineMetrics(), pilot: phase('pilot'), formal: phase('formal'), erratum: erratum ? erratum.replace(/^> /, '').replace(/\*\*/g, '') : null, consumption: consumption() };
 }
 
 export function consumption() {
@@ -228,7 +254,7 @@ export function coverage() {
   const tests = (m, code) => ({ confirmedBy: (m[code].confirmedBy ?? []).map((x) => ({ test: x.test.split(':').slice(1).join(':'), how: x.how, faults: x.faults.map((f) => f.split('-')[0]) })), inferredBy: (m[code].inferredBy ?? []).map((x) => ({ test: x.test.split(':').slice(1).join(':'), how: x.how, faults: x.faults.map((f) => f.split('-')[0]) })) });
   return {
     codes: codes.map((code) => ({
-      code, text: CODE_TEXT[code] ?? null,
+      code, name: SCENARIOS[code]?.name ?? null, text: SCENARIOS[code]?.desc ?? CODE_TEXT[code] ?? null,
       baseline: { dev: ev.matrix.dev.existing[code].tier, heldout: ev.matrix.heldout.existing[code].tier, ...tests(ev.matrix.dev.existing, code) },
       byRun: Object.fromEntries(runs.map((r) => [r.meta.id, { dev: r.ev.matrix.dev.withAccepted[code].tier, heldout: r.ev.matrix.heldout.withAccepted[code].tier, ...tests(r.ev.matrix.dev.withAccepted, code) }])),
       faults: fl.filter((f) => f.primaryCode === code),
@@ -246,8 +272,8 @@ export function verification(id) {
   const t = runTests(id);
   if (!t) return null;
   const rejectedHeldoutDetect = t.tests.filter((x) => x.status === 'rejected' && x.cells.some((c) => c.set === 'heldout' && c.class === 'specific-detect' && c.short === 'H08'));
-  return { run: t.run, tests: t.tests.map((x) => ({ key: x.key, file: x.file, title: x.title, status: x.status, reasons: x.reasons, healthy: x.healthy, covers: x.covers, cells: x.cells })), staticRejected: t.staticRejected,
-    h08Example: rejectedHeldoutDetect.length ? { title: rejectedHeldoutDetect[0].title, reasons: rejectedHeldoutDetect[0].reasons } : null };
+  return { run: t.run, tests: t.tests.map((x) => ({ key: x.key, file: x.file, title: x.title, displayTitle: x.displayTitle, scenario: x.scenario, status: x.status, reasons: x.reasons, healthy: x.healthy, covers: x.covers, cells: x.cells })), staticRejected: t.staticRejected,
+    h08Example: rejectedHeldoutDetect.length ? { key: rejectedHeldoutDetect[0].key, title: rejectedHeldoutDetect[0].title, reasons: rejectedHeldoutDetect[0].reasons, displayTitle: rejectedHeldoutDetect[0].displayTitle } : null };
 }
 
 /* ---------- walkthrough ---------- */

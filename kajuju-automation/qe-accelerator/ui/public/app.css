@@ -129,3 +129,38 @@ ul{padding-left:20px;margin:6px 0 0}
 .section>.card+.card,.section>.callout+.card,.section>.card+.callout{margin-top:16px}
 .grid.section{margin-top:24px}
 #wt{gap:16px}
+/* refinement */
+.section{margin-top:24px}
+.card{padding:18px}
+.card-h{font-size:18px;font-weight:600;margin-bottom:8px}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.badge.human{color:#6D28D9;background:#F5F3FF;border-color:#DDD6FE}
+.term{font-size:13px;color:var(--muted);margin-top:8px}
+.term strong{color:var(--text);font-weight:600}
+.disc{border:1px solid var(--border);border-radius:8px;background:var(--surface);margin-top:12px}
+.disc>summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:14px;list-style-position:inside}
+.disc>summary:hover{background:var(--code);border-radius:8px}
+.disc-body{padding:4px 16px 16px}
+.disc-body>*+*{margin-top:10px}
+.stack>.disc:first-child{margin-top:16px}
+.note-box{border:1px solid var(--border);border-radius:8px;background:var(--code);padding:12px 14px;font-size:14px;margin:12px 0 16px}
+.note-box .disc{background:var(--surface)}
+.spaced{margin-top:12px}
+.controls{margin:16px 0}
+.controls.tight{margin:4px 0 8px}
+.wsteps{list-style:none;margin:20px 0 0;padding:0}
+.wstep{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;position:relative;padding-bottom:20px}
+.wstep:before{content:"";position:absolute;left:15px;top:30px;bottom:0;width:1px;background:var(--border)}
+.wstep:last-child:before{display:none}
+.wstep .stepno{width:30px;height:30px;border-radius:50%;background:var(--accent-tint);color:var(--accent);display:flex;align-items:center;justify-content:center;padding:0;z-index:1}
+.wbody h2{font-size:17px;font-weight:600;margin:3px 0 6px}
+.wbody>*+*{margin-top:8px}
+.outcomes{display:grid;gap:4px;font-size:14px}
+.subhead{font-size:16px;margin:20px 0 8px}
+.flow.tight{margin-top:8px}
+.code{line-height:20px;position:relative}
+.hl{position:absolute;left:0;right:0;height:20px;background:rgba(37,99,235,.12);border-left:3px solid var(--accent);pointer-events:none}
+@media (max-width:1100px){.g3{grid-template-columns:1fr}}
+@media (max-width:900px){.wstep{grid-template-columns:36px minmax(0,1fr)}}
+.grid>.card{margin-top:0!important}
+.page-desc+.tabs{margin-top:16px}
