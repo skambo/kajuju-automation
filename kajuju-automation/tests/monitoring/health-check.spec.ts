@@ -55,9 +55,11 @@ test.describe('Rate card site: synthetic monitor', () => {
     await expect(cta).toHaveAttribute('href', /\/book/);
   });
 
-  test('booking page loads', async ({ page }) => {
-    await page.goto('/book');
-    await expect(page).toHaveTitle(/Book/);
+  test('booking page is up and redirects to the booking engine', async ({ request }) => {
+    // /book is a plain redirect page; fetching it avoids depending on the live engine loading.
+    const res = await request.get('/book');
+    expect(res.status()).toBe(200);
+    expect(await res.text()).toContain('Continue to booking');
   });
 
   test('home page Book Now button points to the /book page', async ({ page }) => {

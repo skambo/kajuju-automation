@@ -4,113 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Book Your Stay | Idan Barn Suites, Naromoru, Mt Kenya</title>
-  <meta name="description" content="Check availability and book your stay at Idan Barn Suites &amp; Café, Naromoru, Mt Kenya." />
-  <link rel="canonical" href="https://rates.idanbarnsuites.com/book" />
-
-  <meta property="og:title" content="Book Your Stay | Idan Barn Suites, Naromoru, Mt Kenya" />
-  <meta property="og:description" content="Check availability and book your stay at Idan Barn Suites &amp; Café, Naromoru, Mt Kenya." />
-  <meta property="og:url" content="https://rates.idanbarnsuites.com/book" />
-  <meta property="og:image" content="https://rates.idanbarnsuites.com/images/idan-barn-suites-hero-mt-kenya-naromoru.jpg" />
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Idan Barn Suites &amp; Café" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Book Your Stay | Idan Barn Suites, Naromoru" />
-  <meta name="twitter:description" content="Check availability and book your stay at Idan Barn Suites &amp; Café, Naromoru, Mt Kenya." />
-  <meta name="twitter:image" content="https://rates.idanbarnsuites.com/images/idan-barn-suites-hero-mt-kenya-naromoru.jpg" />
-
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Lato:wght@300;400;700&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --cream: #f5f0e8;
-      --dark: #2c2c2c;
-      --olive: #4a5240;
-      --gold: #b5913a;
-      --light-olive: #6b7160;
-      --border: #d4cfc4;
-    }
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: var(--cream); color: var(--dark); font-family: 'Lato', sans-serif; }
-
-    .hero { background: var(--olive); padding: 3rem 1.5rem 2.5rem; text-align: center; }
-    .hero h1 { font-family: 'Playfair Display', serif; font-size: clamp(1.8rem, 5vw, 2.6rem); color: #fff; line-height: 1.15; margin-bottom: 0.75rem; }
-    .hero p { color: rgba(255,255,255,0.85); font-weight: 300; font-size: 1.02rem; max-width: 520px; margin: 0 auto; }
-
-    .content { max-width: 1240px; margin: 0 auto; padding: 2rem 1rem 3rem; }
-    .engine { background: #fff; border: 1px solid var(--border); }
-    .engine iframe { display: block; width: 100%; height: 1000px; border: 0; }
-
-    .actions { text-align: center; padding: 1.75rem 0 0; }
-    .actions .note { font-size: 0.9rem; color: var(--light-olive); margin-bottom: 1rem; }
-    .btn { display: inline-block; text-decoration: none; padding: 0.85rem 1.75rem; border-radius: 50px; font-size: 0.85rem; letter-spacing: 1px; text-transform: uppercase; font-weight: 700; margin: 0.3rem; border: 2px solid var(--olive); }
-    .btn-primary { background: var(--olive); color: #fff; }
-    .btn-primary:hover { background: #3a4232; }
-    .btn-outline { background: transparent; color: var(--olive); }
-    .btn-outline:hover { background: rgba(74,82,64,0.08); }
-
-    .policies { text-align: center; font-size: 0.8rem; color: var(--light-olive); padding-top: 1.5rem; }
-    .policies a { color: var(--olive); }
-
-    footer { background: #1a1a1a; color: rgba(255,255,255,0.65); text-align: center; padding: 1.5rem 1rem; font-size: 0.8rem; line-height: 1.8; }
-    footer a { color: rgba(255,255,255,0.85); text-decoration: none; }
-
-    @media (max-width: 600px) {
-      .content { padding: 1.25rem 0.5rem 2.5rem; }
-      .engine iframe { height: 1300px; }
-    }
-  </style>
-  <script src="/site-config.js" defer></script>
+  <meta name="robots" content="noindex" />
+  <!-- Hotelogix rejected visitors from this subdomain before, so no Referer may be sent. -->
+  <meta name="referrer" content="no-referrer" />
+  <!-- The booking address lives in site-config.js (SITE.HOTELOGIX_URL), which the redirect below uses.
+       The two literal copies of it in this file (meta refresh and fallback link) are for visitors without
+       JavaScript. If the address changes, update all three; book-page.spec.ts checks they match. -->
+  <noscript><meta http-equiv="refresh" content="0;url=https://booking.staygrid.com/webv2/index/home/c/WWhSOTFXNlQvRUhodTdsRDlYNCtKUzZXNjhka3BiZU9ObzJ3dEJTdWhMZDlWVU0yNTQ3WHlRSUt4NjA4QU5lODdYbkZDNkFRZkwrUUlpU1pUUU11UkJJQTBKRzM2a0hkZkRObDcwZ1FaVGRtdm9wNlFQa1pyZ2had3A3SXFwM2s/language/en" /></noscript>
+  <script src="/site-config.js"></script>
+  <script>window.location.replace(SITE.HOTELOGIX_URL);</script>
 </head>
 <body>
-
-<script src="/nav.js" data-page="book"></script>
-
-<header class="hero">
-  <h1>Book Your Stay</h1>
-  <p>Booking is handled by our booking partner. Choose your dates below to see what is available.</p>
-</header>
-
-<main class="content">
-  <div class="engine">
-    <iframe
-      id="booking-engine"
-      title="Idan Barn Suites online booking"
-      referrerpolicy="no-referrer"
-      loading="eager"
-    ></iframe>
-  </div>
-
-  <div class="actions">
-    <p class="note">Booking window not loading, or prefer a full screen view?</p>
-    <a id="open-booking" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open booking in a new tab</a>
-    <a class="btn btn-outline" href="#" data-whatsapp data-cta="book_page" target="_blank" rel="noopener">Book or ask a question on WhatsApp</a>
-  </div>
-
-  <noscript>
-    <p class="policies">The booking window needs JavaScript. Please use WhatsApp, call +254 762 004 417 or email idanbookings@gmail.com to book.</p>
-  </noscript>
-
-  <p class="policies"><a href="/">Back to the rate card and room options</a></p>
-</main>
-
-<footer>
-  &copy; 2026 Idan Barn Suites &amp; Café &middot; Naromoru, Kenya<br/>
-  <a href="https://idanbarnsuites.com">idanbarnsuites.com</a> &nbsp;&middot;&nbsp;
-  <a href="tel:+254762004417">+254 762 004 417</a> &nbsp;&middot;&nbsp;
-  <a href="mailto:idanbookings@gmail.com">idanbookings@gmail.com</a>
-</footer>
-
-<script>
-  /* The engine address comes from SITE.HOTELOGIX_URL in site-config.js, so it lives in one place.
-     The iframe and the new tab link both send no Referer: Hotelogix rejected visitors from this
-     subdomain until that was added. */
-  document.addEventListener('DOMContentLoaded', function () {
-    var url = SITE.HOTELOGIX_URL;
-    document.getElementById('booking-engine').src = url;
-    document.getElementById('open-booking').href = url;
-  });
-</script>
-
+  <a href="https://booking.staygrid.com/webv2/index/home/c/WWhSOTFXNlQvRUhodTdsRDlYNCtKUzZXNjhka3BiZU9ObzJ3dEJTdWhMZDlWVU0yNTQ3WHlRSUt4NjA4QU5lODdYbkZDNkFRZkwrUUlpU1pUUU11UkJJQTBKRzM2a0hkZkRObDcwZ1FaVGRtdm9wNlFQa1pyZ2had3A3SXFwM2s/language/en" id="continue-booking" rel="noopener noreferrer" referrerpolicy="no-referrer">Continue to booking</a>
 </body>
 </html>

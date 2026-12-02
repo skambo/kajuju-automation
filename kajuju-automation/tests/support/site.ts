@@ -1,8 +1,8 @@
 /** Facts about the site that several specs share. Defined once, here. */
 
 /**
- * The Hotelogix booking-engine URL every "book" button must use. Hotelogix rejects visitors whose
- * Referer is not the hotel's own domain, so the links also have to send no Referer.
+ * The Hotelogix booking-engine URL that /book redirects to. Hotelogix rejects visitors whose
+ * Referer is not the hotel's own domain, so /book and its fallback link must send no Referer.
  */
 /**
  * Every primary Book Now button goes to our own /book page, in the same tab. /book embeds the
