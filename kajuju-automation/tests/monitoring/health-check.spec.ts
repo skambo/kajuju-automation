@@ -48,26 +48,24 @@ test.describe('Rate card site: synthetic monitor', () => {
     await expect(page).toHaveTitle(/Workation/);
   });
 
-  test('workation Book Now button links to the enquiry form', async ({ page }) => {
+  test('workation Book Now button links to the booking page', async ({ page }) => {
     await page.goto('/workation');
     const cta = page.getByTestId('whatsapp-cta');
     await expect(cta).toBeVisible();
     await expect(cta).toHaveAttribute('href', /\/book/);
   });
 
-  test('enquiry form page loads', async ({ page }) => {
+  test('booking page loads', async ({ page }) => {
     await page.goto('/book');
     await expect(page).toHaveTitle(/Book/);
   });
 
-  test('home page Book Now button points to the temporary /book page', async ({ page }) => {
+  test('home page Book Now button points to the /book page', async ({ page }) => {
     await page.goto('/');
     const nav = page.locator('.nav-links a.nav-book');
     await expect(nav).toBeVisible();
     await expect(nav).toHaveText('Book Now');
-    await expect(nav).toHaveAttribute('href', BOOKING_URL); // TEMP-BOOKING: restore HOTELOGIX_URL
-    await expect(nav).toHaveAttribute('target', '_blank');
-    await expect(nav).toHaveAttribute('rel', /noopener/);
-    // await expect(nav).toHaveAttribute('rel', /noreferrer/);
+    await expect(nav).toHaveAttribute('href', BOOKING_URL);
+    await expect(nav).not.toHaveAttribute('target', /.*/);
   });
 });

@@ -82,7 +82,10 @@
     /* ── HERO ── */
     .hero{position:relative;background:#1e3d1a;color:#fff;min-height:420px;display:flex;align-items:flex-end;overflow:hidden}
     .hero[hidden]{display:none}
-    .hero-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%;display:block}
+    .hero-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:30% 57%;display:block}
+    @media(max-width:1024px){.hero-img{object-position:30% 62%}}
+    @media(max-width:520px){.hero-img{object-position:6% 55%}}
+    @media(min-width:1024px){.hero{min-height:clamp(460px,38vw,640px)}.hero-img{object-position:30% 57%}}
     .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.72),rgba(0,0,0,.15) 65%)}
     .hero-inner{position:relative;z-index:1;max-width:860px;margin:0 auto;padding:3rem 1.5rem 2.25rem;width:100%}
     .hero h1{font-size:clamp(1.8rem,5.5vw,2.6rem);line-height:1.2;margin-bottom:.7rem;font-weight:bold}
@@ -304,17 +307,18 @@
       <a href="#tab-menu" onclick="switchTab('menu');return false;">Menu</a>
       <a href="/christmas-2026/">Christmas at the Barn</a>
       <a href="/plan" class="nav-plan">Plan</a>
-      <a href="#book" class="nav-book" data-hotelogix data-cta="nav" target="_blank" rel="noopener">Book Now</a>
+      <a href="/book" class="nav-book" data-hotelogix data-cta="nav">Book Now</a>
     </div>
   </div>
 </nav>
 
 <header class="hero" id="hero">
-  <img class="hero-img" src="/images/pool/pool-hero-1200.webp" srcset="/images/pool/pool-hero-800.webp 800w, /images/pool/pool-hero-1200.webp 1200w, /images/pool/pool-hero-1600.webp 1600w" sizes="100vw" width="1600" height="1200" alt="The swimming pool at Idan Barn Suites with the valley and trees behind it" fetchpriority="high" />
+  <!-- HERO REVERT: to go back to the old pool photo, delete the new img line below and uncomment this line. <img class="hero-img" src="/images/pool/pool-hero-1200.webp" srcset="/images/pool/pool-hero-800.webp 800w, /images/pool/pool-hero-1200.webp 1200w, /images/pool/pool-hero-1600.webp 1600w" sizes="100vw" width="1600" height="1200" style="object-position:center 55%" alt="The swimming pool at Idan Barn Suites with the valley and trees behind it" fetchpriority="high" /> -->
+  <img class="hero-img" src="/images/pool/pool-view-hero-v2-1200.webp" srcset="/images/pool/pool-view-hero-v2-480.webp 480w, /images/pool/pool-view-hero-v2-800.webp 800w, /images/pool/pool-view-hero-v2-1200.webp 1200w, /images/pool/pool-view-hero-v2-1600.webp 1600w" sizes="100vw" width="1600" height="1200" alt="Sunlit swimming pool with clear blue water on a stone terrace, tan sun loungers and parasols beside it, and green trees and countryside beyond under a blue sky" fetchpriority="high" />
   <div class="hero-inner">
     <h1>Your Mt Kenya escape, with a pool.</h1>
     <p>Comfortable boutique stays, peaceful surroundings, hearty food and time to unwind in Naromoru.</p>
-    <a href="#book" class="btn-book-direct" data-hotelogix data-cta="hero" target="_blank" rel="noopener">Check Availability &amp; Book</a>
+    <a href="/book" class="btn-book-direct" data-hotelogix data-cta="hero">Check Availability &amp; Book</a>
     <div class="cta-secondary"><a href="#book" data-testid="whatsapp-cta" data-whatsapp data-cta="hero" target="_blank" rel="noopener">Or chat with us on WhatsApp</a></div>
   </div>
 </header>
@@ -377,7 +381,7 @@
     <p class="price-disclaimer">All prices in KES. USD shown at KES 130 mid-market rate.</p>
 
     <div class="rates-cta">
-      <a href="#book" class="btn-book-direct" data-hotelogix data-cta="rates" target="_blank" rel="noopener">Check Availability &amp; Book</a>
+      <a href="/book" class="btn-book-direct" data-hotelogix data-cta="rates">Check Availability &amp; Book</a>
       <div class="cta-secondary"><a href="#book" data-whatsapp data-cta="rates" target="_blank" rel="noopener">Or ask us on WhatsApp</a></div>
     </div>
 
@@ -930,7 +934,7 @@
     &copy; 2026 Idan Barn Suites &amp; Caf&eacute;<br/>
     Idan Barn Suites &amp; Caf&eacute;, Naromoru Gatuanyaga, Nyeri County, Kenya<br/>
     <a href="https://idanbarnsuites.com">Home</a> &nbsp;&middot;&nbsp;
-    <a href="#book" data-hotelogix data-cta="footer" target="_blank" rel="noopener">Check Availability &amp; Book</a> &nbsp;&middot;&nbsp;
+    <a href="/book" data-hotelogix data-cta="footer">Check Availability &amp; Book</a> &nbsp;&middot;&nbsp;
     <a href="https://www.tripadvisor.com/Hotel_Review-g311292-d34000728-Reviews-Idan_Barn_Suites_And_Cafe-Naro_Moru_Rift_Valley_Province.html"
        target="_blank" rel="noopener">Read our TripAdvisor reviews &#9733;&#9733;&#9733;&#9733;&#9733;</a><br/>
     <a href="tel:+254762004417">+254 762 004 417</a> &nbsp;&middot;&nbsp;
