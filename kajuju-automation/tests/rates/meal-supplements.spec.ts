@@ -67,7 +67,7 @@ test.describe('Rates: meal plan supplements', () => {
   const formKey = 'supplements:enquiry-form-options';
   test(pendingTitle(formKey, 'enquiry form: Half Board and Full Board options state the supplement from the CSV'), async ({ page }) => {
     test.skip(isPending(formKey) && WEBSITE_UPDATE_PENDING, PENDING_REASON);
-    await page.goto('/book');
+    await page.goto('/enquire');
     const meal = page.getByTestId('select-meal');
     await expect(meal.locator('option', { hasText: /^Half Board/ })).toHaveText(new RegExp(`\\(\\+KES ${fmt(adultSupplement('Half Board'))}/person/day\\)$`));
     await expect(meal.locator('option', { hasText: /^Full Board/ })).toHaveText(new RegExp(`\\(\\+KES ${fmt(adultSupplement('Full Board'))}/person/day\\)$`));

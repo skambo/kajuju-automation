@@ -1,9 +1,7 @@
 (function () {
-  /* TODO: TEMPORARY. Hotelogix/Staygrid is suspended; Book Now goes to our own /book page.
-     Restore once Hotelogix is correctly configured: swap to the commented line below. The sister
-     site page below is the one that embeds the Staygrid booking engine. */
-  var BOOKING_URL = 'https://rates.idanbarnsuites.com/book';
-  // var BOOKING_URL = 'https://idanbarnsuites.com/hotel-booking';
+  /* Book Now opens our own /book page (same tab). The Hotelogix address lives in site-config.js as
+     SITE.HOTELOGIX_URL and is used only by /book. Keep BOOKING_URL here in step with SITE.BOOKING_URL. */
+  var BOOKING_URL = '/book';
   var currentPage = (document.currentScript && document.currentScript.getAttribute('data-page')) || '';
 
   var css = [

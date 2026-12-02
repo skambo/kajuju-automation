@@ -2,7 +2,7 @@ import type { Page, Request, Route } from '@playwright/test';
 import { test, expect } from './fixtures';
 
 /**
- * Enquiry form (/book). Guests send the dates they are interested in and the hotel replies by email,
+ * Enquiry form (/enquire). Guests send the dates they are interested in and the hotel replies by email,
  * so this is an enquiry form, not a booking engine. Whether enquiries reach the inbox is verified by
  * hand; no automated test can or should check it.
  *
@@ -15,7 +15,7 @@ import { test, expect } from './fixtures';
  */
 
 const SCRIPT_DEFECT =
-  'Known defect: /book script error. The submit-validation listener uses `form` before ' +
+  'Known defect: /enquire script error. The submit-validation listener uses `form` before ' +
   '`const form` is declared, so the page script throws a ReferenceError (temporal dead zone) at load ' +
   'and everything registered after the blur validators never runs. The form still delivers enquiries ' +
   'through the native post, so impact is limited to missing client side validation, date helpers and ' +
@@ -115,7 +115,7 @@ test.describe('Enquiry form: script health', () => {
     test.fail(true, SCRIPT_DEFECT);
     const pageErrors: string[] = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
-    await page.goto('/book');
+    await page.goto('/enquire');
     await expect(submitButton(page)).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
@@ -123,7 +123,7 @@ test.describe('Enquiry form: script health', () => {
 
 test.describe('Enquiry form', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/book');
+    await page.goto('/enquire');
   });
 
   test.describe('fields', () => {

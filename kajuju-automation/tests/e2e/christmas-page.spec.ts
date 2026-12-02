@@ -48,16 +48,12 @@ test.describe('Christmas page: /christmas-2026/', () => {
     await expect(hero.getByRole('link', { name: BOOK_TEXT })).toBeVisible();
   });
 
-  test('every booking button uses data-hotelogix and passes the Hotelogix safety rules', async ({ page }) => {
+  test('every booking button uses data-hotelogix and goes to /book in the same tab', async ({ page }) => {
     const buttons = page.locator('[data-hotelogix]');
     await expect(buttons).toHaveCount(4);
     for (const button of await buttons.all()) {
-      // TEMP-BOOKING: restore HOTELOGIX_URL and the noreferrer assertions when Hotelogix is back.
       await expect(button).toHaveAttribute('href', BOOKING_URL);
-      await expect(button).toHaveAttribute('target', '_blank');
-      await expect(button).toHaveAttribute('rel', /noopener/);
-      // await expect(button).toHaveAttribute('rel', /noreferrer/);
-      // await expect(button).toHaveAttribute('referrerpolicy', 'no-referrer');
+      await expect(button).not.toHaveAttribute('target', /.*/);
     }
     // No plain Hotelogix link anywhere that is not driven by data-hotelogix.
     expect(await page.locator('a[href*="staygrid"]:not([data-hotelogix])').count()).toBe(0);
